@@ -1,8 +1,8 @@
 """Configuration du builder : variables d'environnement (et fichier env optionnel).
 
 Les secrets (mot de passe du site, token Nextcloud, clés S3) ne vivent que dans
-les variables d'environnement — idéalement injectées depuis Scaleway Secret
-Manager dans la fonction cron. Ils ne sont jamais écrits dans le bucket.
+les variables d'environnement de la fonction cron (définies dans la console
+Scaleway ; Secret Manager optionnel). Ils ne sont jamais écrits dans le bucket.
 """
 
 from __future__ import annotations

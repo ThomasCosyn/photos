@@ -57,8 +57,8 @@ Un bucket S3 statique ne peut pas faire de basic-auth serveur. La barrière est 
 1. **`manifest.json` chiffré AES-256-GCM** — clé = `PBKDF2-SHA256(mot de passe, sel, 210 000 itérations)`.
    La page dérive la clé en WebCrypto après saisie du mot de passe et déchiffre le
    manifeste. Sans le mot de passe, le manifeste est illisible. Le mot de passe n'est
-   **jamais** dans les fichiers du site : il n'existe que côté builder (Scaleway
-   Secret Manager → variable d'environnement de la fonction).
+   **jamais** dans les fichiers du site : il n'existe que côté builder (variable
+   d'environnement de la fonction cron).
 2. **Clés d'objets introuvables** — en mode `daily`, les images sont sous
    `p/<date>-<uuid>/<uuid>.webp` ; la bucket policy n'accorde au public que
    `s3:GetObject` (pas `ListBucket`), donc sans le manifeste on ne peut pas
@@ -98,13 +98,31 @@ policy ci-dessus.
 URL du site : `https://photos-site.s3-website.fr-par.scw.cloud`
 (à renseigner dans `SITE_BASE_URL` si elle diffère).
 
-### 2. Secrets (Secret Manager)
+### 2. Variables d'environnement de la fonction
 
-Crée dans **Secret Manager** (projet Scaleway) :
+Le builder ne lit que des **variables d'environnement** — Secret Manager n'est
+**pas nécessaire** (optionnel, utile seulement pour la rotation/l'audit). Règle-les
+directement sur la fonction dans la console Scaleway :
+**Functions → ta fonction → « Variables d'environnement »**.
 
-- `site-password` : le mot de passe qui protégera la galerie ;
-- `nextcloud-token` : mot de passe d'application Nextcloud (Réglages → Sécurité → Nom de l'appareil) ;
-- les clés `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` peuvent rester en variables d'environnement de la fonction.
+| Variable | Rôle |
+|---|---|
+| `NC_URL` | `https://cloud.example.org/remote.php/dav/files/<user>` |
+| `NC_USER` | ton utilisateur Nextcloud |
+| `NC_TOKEN` | mot de passe d'application Nextcloud (Réglages → Sécurité → Nom de l'appareil) |
+| `SITE_PASSWORD` | mot de passe de la galerie |
+| `S3_BUCKET` | `photos-site` |
+| `S3_REGION` | `fr-par` (défaut) |
+| `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` | clés IAM Object Storage |
+| `MODE` | `daily` (défaut) ou `feed` |
+| `DAILY_COUNT` | 12 (défaut) |
+| `TZ` | `Europe/Paris` (défaut) — le tirage « du jour » suit ton fuseau |
+| `SITE_BASE_URL` | URL website du bucket (dérivée du bucket/région par défaut) |
+| `SITE_TITLE` / `SITE_INTRO` | textes d'en-tête (défaut = texte de l'ancienne app) |
+
+⚠️ Ne passe **pas** les secrets en ligne de commande (`--env SITE_PASSWORD=...`) :
+ils finiraient dans l'historique shell. La console est préférable. Ces variables
+ne sont jamais écrites dans le bucket.
 
 ### 3. La fonction cron (build quotidien)
 
@@ -114,26 +132,9 @@ Crée dans **Secret Manager** (projet Scaleway) :
 scw function namespace create name=photos region=fr-par 2>/dev/null || true
 scw function deploy name=photos-site-build region=fr-par \
     runtime=python312 handler=photos_site.handler:handler \
-    zip=deploy/photos-site-function.zip \
-    --env SITE_PASSWORD="$(scw secret version access ...)" ...   # adapter selon ta version du CLI
+    zip=deploy/photos-site-function.zip
+# puis règle les variables d'environnement dans la console (étape 2)
 ```
-
-Variables d'environnement de la fonction (injectées depuis Secret Manager) :
-
-| Variable | Rôle |
-|---|---|
-| `NC_URL` | `https://cloud.example.org/remote.php/dav/files/<user>` |
-| `NC_USER` | ton utilisateur Nextcloud |
-| `NC_TOKEN` | mot de passe d'application (secret) |
-| `SITE_PASSWORD` | mot de passe de la galerie (secret) |
-| `S3_BUCKET` | `photos-site` |
-| `S3_REGION` | `fr-par` (défaut) |
-| `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` | clés IAM Object Storage |
-| `MODE` | `daily` (défaut) ou `feed` |
-| `DAILY_COUNT` | 12 (défaut) |
-| `TZ` | `Europe/Paris` (défaut) — le tirage « du jour » suit ton fuseau |
-| `SITE_BASE_URL` | URL website du bucket (dérivée du bucket/région par défaut) |
-| `SITE_TITLE` / `SITE_INTRO` | textes d'en-tête (défaut = texte de l'ancienne app) |
 
 Puis ajoute un **trigger cron** sur la fonction, ex. `0 4 * * *` (UTC) pour un build
 vers 5–6 h du matin, heure de Paris :
