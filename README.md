@@ -77,11 +77,18 @@ deliberément hors scope ici pour rester à ~0 €.
 ### 1. Bucket Object Storage
 
 ```bash
-pip install boto3
+pip install boto3 requests
 export SCW_ACCESS_KEY=... SCW_SECRET_KEY=...   # clés d'API IAM (profil Object Storage read/write)
-python deploy/setup_bucket.py --bucket photos-site --region fr-par \
+python deploy/setup_bucket.py --region fr-par \
     --access-key "$SCW_ACCESS_KEY" --secret-key "$SCW_SECRET_KEY"
 ```
+
+Les noms de bucket S3 sont **globalement uniques** : créer « photos-site »
+échoue avec `BucketNameAlreadyExists` si un autre compte l'a déjà pris. Le
+script dérive donc par défaut un nom déterministe **`photos-site-<hash8>`**
+(hash SHA-256 du projet Scaleway) : idempotent à la relance (même projet → même
+bucket), et si ce nom est malgré tout pris, un sel est ajouté et on réessaie.
+`--bucket <nom>` force un nom explicite. Le script imprime le nom retenu.
 
 Le script crée le bucket, active l'hébergement de site statique et applique
 `deploy/bucket-policy.json` (GetObject public uniquement, pas de ListBucket).
@@ -95,8 +102,9 @@ restent privés par défaut, le builder les upload donc avec l'ACL
 `public-read` (`ACL="public-read"` dans `put_object`), ce qui suffit avec la
 policy ci-dessus.
 
-URL du site : `https://photos-site.s3-website.fr-par.scw.cloud`
-(à renseigner dans `SITE_BASE_URL` si elle diffère).
+URL du site : `https://<bucket>.s3-website.fr-par.scw.cloud` — mets le **nom exact
+du bucket** (avec son hash, ex. `photos-site-a1b2c3d4`) dans `S3_BUCKET`, et
+l'URL dans `SITE_BASE_URL` si elle diffère de la valeur dérivée.
 
 ### 2. Variables d'environnement de la fonction
 
@@ -111,7 +119,7 @@ directement sur la fonction dans la console Scaleway :
 | `NC_USER` | ton utilisateur Nextcloud |
 | `NC_TOKEN` | mot de passe d'application Nextcloud (Réglages → Sécurité → Nom de l'appareil) |
 | `SITE_PASSWORD` | mot de passe de la galerie |
-| `S3_BUCKET` | `photos-site` |
+| `S3_BUCKET` | nom exact du bucket imprimé par `setup_bucket.py` (ex. `photos-site-a1b2c3d4`) |
 | `S3_REGION` | `fr-par` (défaut) |
 | `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` | clés IAM Object Storage |
 | `MODE` | `daily` (défaut) ou `feed` |

@@ -29,3 +29,45 @@ def test_render_policy_substitue_et_valide():
     rendu = module.render_policy("photos-site")
     doc = json.loads(rendu)
     assert doc["Statement"][0]["Resource"] == "photos-site/*"
+
+
+def test_hash8_deterministe_et_court():
+    module = _load_setup_bucket()
+    assert len(module.hash8("a", "b")) == 8
+    assert module.hash8("a", "b") == module.hash8("a", "b")
+    assert module.hash8("a") != module.hash8("b")
+
+
+def test_derive_bucket_name():
+    module = _load_setup_bucket()
+    nom = module.derive_bucket_name("photos-site", "project-123")
+    assert nom.startswith("photos-site-") and len(nom) == len("photos-site-") + 8
+    assert nom == module.derive_bucket_name("photos-site", "project-123")  # idempotent
+    assert nom != module.derive_bucket_name("photos-site", "project-456")  # unique par projet
+    assert nom != module.derive_bucket_name("photos-site", "project-123", salt="1")  # sel
+
+
+class _FakeClient:
+    def __init__(self, exc=None):
+        self.exc = exc
+
+    def head_bucket(self, Bucket):
+        if self.exc:
+            raise self.exc
+        return {}
+
+
+def _client_error(code: str, status: int):
+    from botocore.exceptions import ClientError
+
+    return ClientError(
+        {"Error": {"Code": code, "Message": "m"}, "ResponseMetadata": {"HTTPStatusCode": status}},
+        "HeadBucket",
+    )
+
+
+def test_bucket_state():
+    module = _load_setup_bucket()
+    assert module.bucket_state(_FakeClient(), "b") == "owned"
+    assert module.bucket_state(_FakeClient(_client_error("NoSuchBucket", 404)), "b") == "absent"
+    assert module.bucket_state(_FakeClient(_client_error("AccessDenied", 403)), "b") == "foreign"
