@@ -1,0 +1,213 @@
+# photos-site — « Mémoire vive » en statique sur Scaleway
+
+Migration de l'ancienne application **Photo-Viewer** (Gradio sur Cloud Run, photos
+sur Google Drive) vers une architecture **100 % statique et quasi gratuite** :
+
+- les photos restent dans ton **Nextcloud** (`Photos/YYYY/MM`, rangées par `triphotos`) ;
+- le site est un **bucket Scaleway Object Storage** en hébergement de site statique :
+  `index.html` + `style.css` + `app.js` + `manifest.json` (quelques dizaines de ko) ;
+- un **petit builder Python** (`photos-site-build`) tourne **une fois par jour**
+  (cron sur Scaleway Serverless Function — couvert par le tier gratuit), tire les
+  photos du jour, et publie le manifeste dans le bucket.
+
+**Coût : ~0 €** — pas de VM, pas de conteneur permanent : stockage de quelques
+images WebP + quelques ko de fichiers statiques, et une invocation de fonction
+par jour. Le trafic est servi directement par le bucket (CDN inclus chez Scaleway).
+
+```
+┌────────────┐   cron 1×/jour   ┌─────────────────────────┐   WebDAV/OCS   ┌─────────────┐
+│  Scaleway  │ ───────────────► │ photos-site-build       │ ─────────────► │  Nextcloud  │
+│  Function  │  (tier gratuit)  │  - liste Photos/YYYY/MM │  (lecture)    │  (tes photos)│
+│            │                  │  - tire 12 photos (seed │                └─────────────┘
+└────────────┘                  │    = date du jour)      │
+       │                        │  - WebP ≤1600px + LQIP   │
+       │ upload S3 (put_object) │  - upload bucket +      │
+       ▼                        │    manifest chiffré     │
+┌─────────────────────────┐     └─────────────────────────┘
+│ Bucket Object Storage   │◄──── tout le trafic lecture
+│  index.html/app.js/     │      (GetObject public, ListBucket interdit)
+│  style.css/manifest.json│
+│  p/<date>-<uuid>/*.webp │
+└─────────────────────────┘
+        ▲
+        │ HTTPS, mot de passe demandé par la page (WebCrypto déchiffre le manifeste)
+   navigateur (mobile & desktop)
+```
+
+## Les deux modes
+
+| Mode (`MODE`) | Comportement | Images servies depuis |
+|---|---|---|
+| `daily` (défaut) | `DAILY_COUNT` photos (12) tirées au sort, **les mêmes toute la journée** (seed = date, fuseau `TZ`) | copiées dans le bucket en WebP sous des clés aléatoires `p/<date>-<uuid>/…`, nettoyées au build suivant |
+| `feed` | **toutes** les photos, chargées au fur et à mesure (scroll infini) | lien public Nextcloud en lecture seule (`/s/<token>/download?path=…`), token révélé uniquement dans le manifeste chiffré |
+
+Le feed infini ne change **rien à la page** : c'est le même `index.html`/`app.js` ;
+seul le manifeste diffère (beaucoup d'entrées, `src` pointant vers Nextcloud, et la
+galerie rend par morceaux de 24 avec `loading="lazy"` + `IntersectionObserver`).
+En mode `daily`, les 12 photos sont simplement toutes rendues tout de suite.
+
+⚠️ En mode `feed`, quiconque a le mot de passe peut consulter **toutes** les photos
+via le lien public (c'est le but), alors qu'en mode `daily` seules les 12 du jour
+sont copiées dans le bucket. Choisis selon ce que tu veux partager.
+
+## Sécurité (barrière simple, adaptée à l'hébergement 100 % statique)
+
+Un bucket S3 statique ne peut pas faire de basic-auth serveur. La barrière est donc :
+
+1. **`manifest.json` chiffré AES-256-GCM** — clé = `PBKDF2-SHA256(mot de passe, sel, 210 000 itérations)`.
+   La page dérive la clé en WebCrypto après saisie du mot de passe et déchiffre le
+   manifeste. Sans le mot de passe, le manifeste est illisible. Le mot de passe n'est
+   **jamais** dans les fichiers du site : il n'existe que côté builder (Scaleway
+   Secret Manager → variable d'environnement de la fonction).
+2. **Clés d'objets introuvables** — en mode `daily`, les images sont sous
+   `p/<date>-<uuid>/<uuid>.webp` ; la bucket policy n'accorde au public que
+   `s3:GetObject` (pas `ListBucket`), donc sans le manifeste on ne peut pas
+   deviner les URLs.
+3. **CSP stricte** dans `index.html` (scripts/style/connect/img limités), aucun
+   script externe, aucune dépendance CDN.
+
+Modèle de menace honnête : c'est une **barrière contre les curieux**, pas une sécurité
+forte — quelqu'un qui a le mot de passe a accès aux photos (c'est voulu), et une
+personne ayant les clés d'API du bucket (IAM) contourne tout. Pour aller plus loin,
+il faudrait un vrai frontal (Load Balancer + basic-auth, ou proxy authentifié) :
+deliberément hors scope ici pour rester à ~0 €.
+
+## Déploiement sur Scaleway
+
+### 1. Bucket Object Storage
+
+```bash
+pip install boto3
+export SCW_ACCESS_KEY=... SCW_SECRET_KEY=...   # clés d'API IAM (profil Object Storage read/write)
+python deploy/setup_bucket.py --bucket photos-site --region fr-par \
+    --access-key "$SCW_ACCESS_KEY" --secret-key "$SCW_SECRET_KEY"
+```
+
+Le script crée le bucket, active l'hébergement de site statique et applique
+`deploy/bucket-policy.json` (GetObject public uniquement). Dans la console :
+désactiver **Block Public Access** sur le bucket pour autoriser les objets
+`public-read`.
+
+URL du site : `https://photos-site.s3-website.fr-par.scw.cloud`
+(à renseigner dans `SITE_BASE_URL` si elle diffère).
+
+### 2. Secrets (Secret Manager)
+
+Crée dans **Secret Manager** (projet Scaleway) :
+
+- `site-password` : le mot de passe qui protégera la galerie ;
+- `nextcloud-token` : mot de passe d'application Nextcloud (Réglages → Sécurité → Nom de l'appareil) ;
+- les clés `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` peuvent rester en variables d'environnement de la fonction.
+
+### 3. La fonction cron (build quotidien)
+
+```bash
+./deploy/build_function_zip.sh        # produit deploy/photos-site-function.zip
+
+scw function namespace create name=photos region=fr-par 2>/dev/null || true
+scw function deploy name=photos-site-build region=fr-par \
+    runtime=python312 handler=photos_site.handler:handler \
+    zip=deploy/photos-site-function.zip \
+    --env SITE_PASSWORD="$(scw secret version access ...)" ...   # adapter selon ta version du CLI
+```
+
+Variables d'environnement de la fonction (injectées depuis Secret Manager) :
+
+| Variable | Rôle |
+|---|---|
+| `NC_URL` | `https://cloud.example.org/remote.php/dav/files/<user>` |
+| `NC_USER` | ton utilisateur Nextcloud |
+| `NC_TOKEN` | mot de passe d'application (secret) |
+| `SITE_PASSWORD` | mot de passe de la galerie (secret) |
+| `S3_BUCKET` | `photos-site` |
+| `S3_REGION` | `fr-par` (défaut) |
+| `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` | clés IAM Object Storage |
+| `MODE` | `daily` (défaut) ou `feed` |
+| `DAILY_COUNT` | 12 (défaut) |
+| `TZ` | `Europe/Paris` (défaut) — le tirage « du jour » suit ton fuseau |
+| `SITE_BASE_URL` | URL website du bucket (dérivée du bucket/région par défaut) |
+| `SITE_TITLE` / `SITE_INTRO` | textes d'en-tête (défaut = texte de l'ancienne app) |
+
+Puis ajoute un **trigger cron** sur la fonction, ex. `0 4 * * *` (UTC) pour un build
+vers 5–6 h du matin, heure de Paris :
+
+```bash
+scw function trigger create function-id=<id> region=fr-par type=cron cron="0 4 * * *" args='{}'
+```
+
+Test manuel avant le cron : déclenche la fonction une fois (bouton « Test » ou
+`scw function function invoke` / appel HTTP), puis ouvre l'URL du bucket.
+
+> Le builder est un simple CLI (`photos-site-build`) : tu peux aussi le lancer
+> depuis n'importe quel cron (GitHub Actions `schedule`, cron local…), pourvu que
+> les variables d'environnement soient renseignées.
+
+### 4. Premier build manuel (optionnel, pour voir tout de suite)
+
+```bash
+cat > ~/.config/photos-site.env <<'EOF'   # chmod 600 !
+NC_URL=https://cloud.example.org/remote.php/dav/files/<user>
+NC_USER=<user>
+NC_TOKEN=<mot-de-passe-app>
+SITE_PASSWORD=<mot-de-passe-du-site>
+S3_BUCKET=photos-site
+S3_REGION=fr-par
+SCW_ACCESS_KEY=...
+SCW_SECRET_KEY=...
+EOF
+chmod 600 ~/.config/photos-site.env
+photos-site-build --dry-run      # voir le plan sans rien uploader
+photos-site-build                # build réel du jour
+```
+
+## Développement local
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e '.[dev]'
+pytest          # tests unitaires (aucun serveur requis ; test crypto croisé Node si node est présent)
+ruff check .    # lint
+```
+
+Servir le dossier `site/` en local pour voir la page (le manifeste viendra du bucket,
+ou d'un build local avec un petit serveur S3 mocké — voir `tests/test_build.py`) :
+
+```bash
+python3 -m http.server -d site 8000   # http://localhost:8000 (WebCrypto exige du HTTPS ou localhost)
+```
+
+## Structure
+
+```
+site/                  page statique (index.html, style.css, app.js) — uploadée telle quelle dans le bucket
+src/photos_site/
+  config.py            variables d'environnement
+  months.py            mois en français (« 07 » -> « Juillet »)
+  nextcloud.py         WebDAV (listing récursif, GET) + OCS (lien public lecture seule)
+  manifest.py          tirage du jour (seed = date) + chiffrement AES-GCM (PBKDF2)
+  images.py            WebP ≤ 1600 px + LQIP (Pillow), repli sur l'original
+  s3.py                client S3 (boto3, endpoint Scaleway)
+  build.py             orchestration : daily (copie dans le bucket) / feed (liens Nextcloud)
+  cli.py               `photos-site-build`
+  handler.py           handler Scaleway Serverless Function (cron)
+deploy/
+  bucket-policy.json   GetObject public, pas de ListBucket
+  setup_bucket.py      création/config du bucket (boto3)
+  build_function_zip.sh zip déployable sur Serverless Functions
+tests/                 tests unitaires + build avec fakes + test crypto croisé Python/Node
+```
+
+## Changements par rapport à l'ancienne app
+
+- **Gradio/Cloud Run supprimés** : plus de runtime permanent, plus de téléchargement
+  de 12 photos à chaque démarrage — le tirage est seedé par la date, donc stable
+  toute la journée (l'ancienne app re-tirait au hasard à chaque redémarrage).
+- **Auth basique Gradio remplacée** par le déverrouillage par mot de passe côté page
+  (manifeste chiffré), adapté à l'hébergement statique.
+- **Lecture des dossiers `YYYY/MM`** directement depuis Nextcloud (même arborescence
+  que `triphotos`), libellés « Juillet 2024 » comme avant.
+- **Images optimisées** (WebP ≤ 1600 px + placeholder flou) : la page charge vite,
+  y compris en 4G mobile ; la page est responsive (une colonne, `viewport`, images
+  en `width: 100%`, `aspect-ratio` quand connu pour éviter les sauts de mise en page).
+- **Feed infini optionnel** (`MODE=feed`) : plus de limite de 12, chargement
+  paresseux au scroll.

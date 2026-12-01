@@ -1,0 +1,41 @@
+"""Tests de la configuration (variables d'environnement)."""
+
+import pytest
+from conftest import make_env
+
+from photos_site.config import ConfigError, load_config
+
+
+def test_config_defauts():
+    cfg = load_config(make_env())
+    assert cfg.mode == "daily"
+    assert cfg.daily_count == 12
+    assert cfg.photos_dir == "Photos"
+    assert cfg.tz == "Europe/Paris"
+    assert cfg.s3_endpoint == "https://s3.fr-par.scw.cloud"
+    assert cfg.site_base_url == "https://photos-site.s3-website.fr-par.scw.cloud"
+    assert cfg.nc_public_url == "https://cloud.example.org"
+    assert cfg.manifest_key == "manifest.json"
+
+
+def test_config_manquante():
+    env = make_env()
+    del env["SITE_PASSWORD"]
+    with pytest.raises(ConfigError, match="SITE_PASSWORD"):
+        load_config(env)
+
+
+def test_config_mode_invalide():
+    with pytest.raises(ConfigError, match="MODE"):
+        load_config(make_env(MODE="nimportequoi"))
+
+
+def test_config_overrides():
+    cfg = load_config(make_env(MODE="feed", DAILY_COUNT="30"), mode="daily", count=5)
+    assert cfg.mode == "daily"
+    assert cfg.daily_count == 5
+
+
+def test_config_site_dir_invalide(tmp_path):
+    with pytest.raises(ConfigError, match="SITE_DIR"):
+        load_config(make_env(SITE_DIR=str(tmp_path / "inexistant")))

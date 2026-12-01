@@ -1,0 +1,152 @@
+:root {
+  --fond: #0e1013;
+  --texte: #e8e9ec;
+  --attenue: #9aa0ab;
+  --carte: #171a20;
+  --bord: #262b34;
+  --accent: #7aa2ff;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+.entete {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 2rem 1rem 1rem;
+}
+
+.entete h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.6rem;
+}
+
+.intro {
+  margin: 0;
+  color: var(--attenue);
+  font-size: 0.95rem;
+}
+
+#galerie {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+
+.ph { margin: 0 0 1.6rem; }
+
+.ph figcaption {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 0.5rem;
+  padding: 0.35rem 0;
+  background: linear-gradient(var(--fond) 70%, transparent);
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.imgwrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--carte) center / cover no-repeat; /* LQIP en fond, flou naturel */
+  border: 1px solid var(--bord);
+}
+
+.imgwrap img {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.imgwrap img.ok { opacity: 1; }
+
+.fin {
+  text-align: center;
+  color: var(--attenue);
+}
+
+.verrou {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--fond);
+  z-index: 10;
+}
+
+.verrou[hidden] { display: none; }
+
+.carte {
+  width: 100%;
+  max-width: 22rem;
+  padding: 1.6rem;
+  background: var(--carte);
+  border: 1px solid var(--bord);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.carte h1 { margin: 0; font-size: 1.3rem; }
+.carte p { margin: 0; color: var(--attenue); font-size: 0.92rem; }
+
+.carte input[type="password"] {
+  padding: 0.65rem 0.8rem;
+  font-size: 1rem;
+  color: var(--texte);
+  background: var(--fond);
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+}
+
+.carte input[type="password"]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.carte button {
+  padding: 0.65rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #0b0d10;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.carte button:disabled { opacity: 0.6; cursor: wait; }
+
+.rester {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--attenue);
+}
+
+.erreur { color: #ff8f8f !important; font-size: 0.9rem !important; }
+
+.pied {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+  color: var(--attenue);
+  font-size: 0.8rem;
+}

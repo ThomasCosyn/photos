@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1013">
+  <meta name="description" content="Mémoire vive — des photos de ma vie, chaque jour.">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+  <title>Mémoire vive</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📷</text></svg>">
+</head>
+<body>
+  <header class="entete">
+    <h1 id="titre">Mémoire vive</h1>
+    <p id="intro" class="intro">Chargement…</p>
+  </header>
+
+  <main id="galerie" hidden>
+    <div id="sentinelle" hidden></div>
+    <p id="fin" class="fin" hidden>— fin —</p>
+  </main>
+
+  <div id="verrou" class="verrou" role="dialog" aria-modal="true" aria-labelledby="titre-verrou">
+    <form id="form-verrou" class="carte">
+      <h1 id="titre-verrou">Mémoire vive</h1>
+      <p>Cette galerie est protégée par un mot de passe.</p>
+      <input id="motdepasse" type="password" name="motdepasse" autocomplete="current-password"
+             placeholder="Mot de passe" required autofocus>
+      <button id="bouton" type="submit">Déverrouiller</button>
+      <label class="rester"><input id="rester" type="checkbox"> Rester déverrouillé sur cet appareil</label>
+      <p id="erreur" class="erreur" hidden>Mot de passe incorrect, réessaie.</p>
+    </form>
+  </div>
+
+  <footer class="pied">
+    <p>Site 100&nbsp;% statique (Scaleway Object Storage) — aucun serveur, coût&nbsp;≈&nbsp;0.</p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
