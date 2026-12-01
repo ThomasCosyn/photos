@@ -1,8 +1,9 @@
 """Handler Scaleway Serverless Function : build quotidien déclenché par un cron.
 
 Déploiement (voir README) : fonction Python avec les secrets en variables
-d'environnement (SITE_PASSWORD, NC_TOKEN, SCW_* depuis Secret Manager) et un
-trigger cron, ex. `0 4 * * *` (UTC) pour un build vers 5-6 h du matin heure de Paris.
+d'environnement réglées dans la console Scaleway (SITE_PASSWORD, NC_TOKEN,
+SCW_* ; Secret Manager optionnel) et un trigger cron, ex. `0 4 * * *` (UTC)
+pour un build vers 5-6 h du matin heure de Paris.
 
 Scaleway appelle `handler(event, context)` ; le résumé du build est renvoyé en
 JSON (visible dans les logs de la fonction).
