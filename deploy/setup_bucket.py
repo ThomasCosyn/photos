@@ -11,9 +11,14 @@ statique (index.html), et applique la bucket policy qui n'autorise que
 `s3:GetObject` au public — le listing du bucket reste interdit aux anonymes,
 ce qui rend les clés d'images (UUID aléatoires) introuvables sans le manifeste.
 
-Côté console Scaleway : désactiver « Block Public Access » sur le bucket pour
-que les objets puissent être `public-read` (les uploads du builder posent
-déjà l'ACL public-read objet par objet).
+⚠️ Grammaire des policies **Scaleway** (et non AWS) : le champ `Resource` est
+un chemin relatif au bucket (`"<BUCKET_NAME>/*"`), PAS un ARN
+(`arn:aws:s3:::...` — rejeté par Scaleway avec « MalformedPolicy: Policy has
+invalid resource »). Voir https://www.scaleway.com/en/docs/s3-json-policy-grammar
+
+Visibilité des objets : chez Scaleway, les objets sont privés par défaut, même
+dans un bucket public. Le builder les upload avec l'ACL `public-read`
+(`ACL="public-read"` dans put_object), ce qui suffit avec la policy ci-dessus.
 
 Nécessite : pip install boto3
 """
@@ -22,12 +27,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import boto3
 from botocore.exceptions import ClientError
 
 POLICY_FILE = Path(__file__).parent / "bucket-policy.json"
+
+
+def render_policy(bucket: str) -> str:
+    """Substitue le nom du bucket dans bucket-policy.json et valide le JSON."""
+    policy = POLICY_FILE.read_text(encoding="utf-8").replace("__BUCKET__", bucket)
+    json.loads(policy)  # lève ValueError si le JSON est invalide
+    return policy
 
 
 def main() -> int:
@@ -67,11 +80,14 @@ def main() -> int:
     )
     print("Hébergement de site statique activé (index.html)")
 
-    policy = POLICY_FILE.read_text(encoding="utf-8").replace("__BUCKET__", args.bucket)
-    s3.put_bucket_policy(Bucket=args.bucket, Policy=policy)
+    policy = render_policy(args.bucket)
+    try:
+        s3.put_bucket_policy(Bucket=args.bucket, Policy=policy)
+    except ClientError as exc:
+        print(f"Erreur PutBucketPolicy : {exc}\nPolicy envoyée :\n{policy}", file=sys.stderr)
+        return 1
     print("Bucket policy appliquée : GetObject public, ListBucket non accordé au public")
 
-    json.dumps(policy)  # sanity check
     print(f"\nURL du site : https://{args.bucket}.s3-website.{args.region}.scw.cloud")
     return 0
 

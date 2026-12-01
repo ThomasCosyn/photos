@@ -84,9 +84,16 @@ python deploy/setup_bucket.py --bucket photos-site --region fr-par \
 ```
 
 Le script crée le bucket, active l'hébergement de site statique et applique
-`deploy/bucket-policy.json` (GetObject public uniquement). Dans la console :
-désactiver **Block Public Access** sur le bucket pour autoriser les objets
-`public-read`.
+`deploy/bucket-policy.json` (GetObject public uniquement, pas de ListBucket).
+
+⚠️ Spécificité Scaleway : dans une bucket policy, `Resource` est un **chemin
+relatif au bucket** (`"<bucket>/*"`), pas un ARN AWS (`arn:aws:s3:::...` est
+rejeté avec `MalformedPolicy: invalid resource`). Voir la
+[grammaire JSON des policies Scaleway](https://www.scaleway.com/en/docs/s3-json-policy-grammar).
+Côté visibilité, pas de « Block Public Access » comme sur AWS : les objets
+restent privés par défaut, le builder les upload donc avec l'ACL
+`public-read` (`ACL="public-read"` dans `put_object`), ce qui suffit avec la
+policy ci-dessus.
 
 URL du site : `https://photos-site.s3-website.fr-par.scw.cloud`
 (à renseigner dans `SITE_BASE_URL` si elle diffère).
