@@ -4,6 +4,9 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+from botocore.exceptions import ClientError
+
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 
 
@@ -47,27 +50,78 @@ def test_derive_bucket_name():
     assert nom != module.derive_bucket_name("photos-site", "project-123", salt="1")  # sel
 
 
-class _FakeClient:
-    def __init__(self, exc=None):
-        self.exc = exc
-
-    def head_bucket(self, Bucket):
-        if self.exc:
-            raise self.exc
-        return {}
-
-
-def _client_error(code: str, status: int):
-    from botocore.exceptions import ClientError
-
+def _client_error(code: str, status: int, operation: str = "HeadBucket"):
     return ClientError(
         {"Error": {"Code": code, "Message": "m"}, "ResponseMetadata": {"HTTPStatusCode": status}},
-        "HeadBucket",
+        operation,
     )
+
+
+class _FakeClient:
+    """Client S3 factice : HeadBucket échoue toujours (403 Scaleway, même si le
+    bucket n'existe pas), CreateBucket échoue selon `create_errors` puis réussit."""
+
+    def __init__(self, create_errors=None):
+        self.create_errors = list(create_errors or [])
+        self.created: list[str] = []
+
+    def head_bucket(self, Bucket):
+        raise _client_error("AccessDenied", 403)
+
+    def create_bucket(self, Bucket, CreateBucketConfiguration):
+        self.created.append(Bucket)
+        if self.create_errors:
+            raise self.create_errors.pop(0)
+
+
+class _OwnedClient(_FakeClient):
+    def head_bucket(self, Bucket):
+        return {}
 
 
 def test_bucket_state():
     module = _load_setup_bucket()
-    assert module.bucket_state(_FakeClient(), "b") == "owned"
-    assert module.bucket_state(_FakeClient(_client_error("NoSuchBucket", 404)), "b") == "absent"
-    assert module.bucket_state(_FakeClient(_client_error("AccessDenied", 403)), "b") == "foreign"
+    assert module.bucket_state(_OwnedClient(), "b") == "owned"
+    # Scaleway renvoie 403 même pour un bucket inexistant : on tente CreateBucket
+    assert module.bucket_state(_FakeClient(), "b") == "absent"
+
+
+def test_ensure_bucket_cree_si_absent():
+    module = _load_setup_bucket()
+    client = _FakeClient()
+    nom = module.ensure_bucket(
+        client, region="fr-par", bucket_base="photos-site", project_id="p1", explicit=None
+    )
+    assert nom.startswith("photos-site-") and len(nom) == len("photos-site-") + 8
+    assert client.created == [nom]
+
+
+def test_ensure_bucket_reutilise_si_deja_la():
+    module = _load_setup_bucket()
+    client = _OwnedClient()
+    nom = module.ensure_bucket(
+        client, region="fr-par", bucket_base="photos-site", project_id="p1", explicit=None
+    )
+    assert nom.startswith("photos-site-") and client.created == []  # pas de création
+
+
+def test_ensure_bucket_retry_avec_sel_si_pris():
+    module = _load_setup_bucket()
+    pris = _client_error("BucketNameAlreadyExists", 409, operation="CreateBucket")
+    client = _FakeClient(create_errors=[pris])
+    nom = module.ensure_bucket(
+        client, region="fr-par", bucket_base="photos-site", project_id="p1", explicit=None
+    )
+    assert len(client.created) == 2 and client.created[0] != client.created[1]
+    assert nom == client.created[-1]
+
+
+def test_ensure_bucket_nom_explicite_pris_leve():
+    module = _load_setup_bucket()
+    pris = _client_error("BucketNameAlreadyExists", 409, operation="CreateBucket")
+    client = _FakeClient(create_errors=[pris])
+    with pytest.raises(ClientError):
+        module.ensure_bucket(
+            client, region="fr-par", bucket_base="photos-site", project_id="p1",
+            explicit="mon-bucket",
+        )

@@ -15,8 +15,14 @@ Les noms de bucket S3 sont **globalement uniques** : créer « photos-site »
 défaut, le script dérive donc un nom déterministe `<base>-<hash8>`, où
 hash8 = sha256("<project_id>:<base>")[:8] : le hash dépend du projet Scaleway,
 donc relancer le script retrouve le même bucket (idempotent) sans collision
-avec les autres comptes. Si le nom dérivé est malgré tout pris, un sel est
-ajouté et on réessaie (jusqu'à 6 essais).
+avec les autres comptes. Si le nom dérivé est malgré tout pris (CreateBucket
+renvoie BucketNameAlreadyExists), un sel est ajouté et on réessaie.
+
+⚠️ Piège Scaleway : `HeadBucket` renvoie **403 même pour un bucket inexistant**
+(pas de 404, pour ne pas divulguer les buckets des autres comptes). Il ne faut
+donc PAS interpréter ce 403 comme « nom pris » : on tente `CreateBucket`, qui
+est le seul à distinguer proprement « créé » / « déjà à nous » /
+« BucketNameAlreadyExists » (pris par un autre compte).
 
 Le script : crée le bucket s'il n'existe pas, active l'hébergement de site
 statique (index.html), et applique la bucket policy qui n'autorise que
@@ -88,23 +94,58 @@ def derive_bucket_name(base: str, project_id: str, salt: str = "") -> str:
 
 
 def bucket_state(client, bucket: str) -> str:
-    """'owned' (existe et nous appartient) | 'foreign' (autre compte) | 'absent'."""
+    """'owned' si HeadBucket réussit, sinon 'absent'.
+
+    Un 403 signifie « pas à nous » OU « inexistant » (Scaleway ne distingue
+    pas) : dans les deux cas on essaie CreateBucket, qui tranchera.
+    """
     try:
         client.head_bucket(Bucket=bucket)
         return "owned"
     except ClientError as exc:
         status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
         code = exc.response.get("Error", {}).get("Code", "")
-        if status == 404 or code in ("NoSuchBucket", "404"):
+        if status in (403, 404) or code in ("NoSuchBucket", "404", "AccessDenied", "403"):
             return "absent"
-        if status == 403 or code in ("403", "AccessDenied"):
-            return "foreign"
         raise
+
+
+def ensure_bucket(client, *, region: str, bucket_base: str, project_id: str,
+                  explicit: str | None) -> str:
+    """Crée le bucket si besoin et retourne son nom (idempotent).
+
+    Lève ClientError si un nom explicite (--bucket) est pris par un autre
+    compte ; avec un nom dérivé, ajoute un sel et réessaie (MAX_ATTEMPTS).
+    """
+    salt = 0
+    bucket = explicit or derive_bucket_name(bucket_base, project_id)
+    while True:
+        if bucket_state(client, bucket) == "owned":
+            return bucket
+        try:
+            client.create_bucket(
+                Bucket=bucket, CreateBucketConfiguration={"LocationConstraint": region}
+            )
+            return bucket
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code == "BucketAlreadyOwnedByYou":
+                return bucket
+            if code == "BucketNameAlreadyExists" and not explicit:
+                salt += 1
+                if salt >= MAX_ATTEMPTS:
+                    raise RuntimeError(
+                        f"Aucun nom dérivé disponible après {MAX_ATTEMPTS} essais."
+                    ) from exc
+                print(f"« {bucket} » est déjà pris par un autre compte, nouvel essai…")
+                bucket = derive_bucket_name(bucket_base, project_id, salt=str(salt))
+                continue
+            raise
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bucket", help="nom explicite (défaut: <base>-<hash8> dérivé du projet)")
+    parser.add_argument("--bucket", help="nom explicite (défaut: <base>-<hash8> dérivé)")
     parser.add_argument("--bucket-base", default="photos-site", help="base du nom dérivé")
     parser.add_argument("--region", default="fr-par")
     parser.add_argument("--endpoint", default=None, help="défaut: https://s3.<region>.scw.cloud")
@@ -121,57 +162,29 @@ def main() -> int:
         aws_secret_access_key=args.secret_key,
     )
 
-    explicit = bool(args.bucket)
     pid = project_id_from_access_key(args.access_key)
-    bucket = args.bucket or derive_bucket_name(args.bucket_base, pid)
-    salt = 0
-    while True:
-        state = bucket_state(s3, bucket)
-        if state == "owned":
-            print(f"Bucket existant (à ce projet) : {bucket}")
-            break
-        if state == "foreign":
-            if explicit:
-                print(
-                    f"Erreur : le bucket {bucket!r} existe déjà et n'appartient pas à ce projet. "
-                    "Choisis un autre nom avec --bucket.",
-                    file=sys.stderr,
-                )
-                return 1
-            salt += 1
-            if salt >= MAX_ATTEMPTS:
-                print("Aucun nom de bucket disponible après plusieurs essais.", file=sys.stderr)
-                return 1
-            bucket = derive_bucket_name(args.bucket_base, pid, salt=str(salt))
-            print(f"Nom dérivé déjà pris par un autre compte, nouvel essai : {bucket}")
-            continue
-        try:
-            s3.create_bucket(
-                Bucket=bucket, CreateBucketConfiguration={"LocationConstraint": args.region}
+    try:
+        bucket = ensure_bucket(
+            s3,
+            region=args.region,
+            bucket_base=args.bucket_base,
+            project_id=pid,
+            explicit=args.bucket,
+        )
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code == "BucketNameAlreadyExists":
+            print(
+                f"Erreur : le bucket {args.bucket!r} est déjà pris par un autre compte. "
+                "Choisis un autre nom avec --bucket.",
+                file=sys.stderr,
             )
-            print(f"Bucket créé : {bucket} ({args.region})")
-            break
-        except ClientError as exc:
-            code = exc.response.get("Error", {}).get("Code", "")
-            if code == "BucketAlreadyOwnedByYou":
-                print(f"Bucket existant (à ce projet) : {bucket}")
-                break
-            if code == "BucketNameAlreadyExists":
-                if explicit:
-                    print(
-                        f"Erreur : le bucket {bucket!r} est déjà pris par un autre compte. "
-                        "Choisis un autre nom avec --bucket.",
-                        file=sys.stderr,
-                    )
-                    return 1
-                salt += 1
-                if salt >= MAX_ATTEMPTS:
-                    print("Aucun nom de bucket disponible après plusieurs essais.", file=sys.stderr)
-                    return 1
-                bucket = derive_bucket_name(args.bucket_base, pid, salt=str(salt))
-                print(f"Nom dérivé déjà pris par un autre compte, nouvel essai : {bucket}")
-                continue
-            raise
+            return 1
+        raise
+    except RuntimeError as exc:
+        print(f"Erreur : {exc}", file=sys.stderr)
+        return 1
+    print(f"Bucket prêt : {bucket} ({args.region})")
 
     s3.put_bucket_website(
         Bucket=bucket,
