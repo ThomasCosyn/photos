@@ -93,6 +93,25 @@ def derive_bucket_name(base: str, project_id: str, salt: str = "") -> str:
     return f"{base}-{hash8('bucket', project_id, base, salt)}"
 
 
+def is_permission_error(exc: ClientError) -> bool:
+    """Vrai si l'erreur vient d'un manque de droits IAM (403 Forbidden/AccessDenied)."""
+    code = exc.response.get("Error", {}).get("Code", "")
+    status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    return status == 403 or code in ("Forbidden", "AccessDenied", "403")
+
+
+PERMISSION_HINT = (
+    "Erreur 403 Forbidden : la clé d'API utilisée n'a pas le droit de créer/configurer "
+    "des buckets.\n"
+    "→ Console Scaleway : IAM → Clés d'API → ta clé → ajoute le jeu de permissions "
+    "« ObjectStorageFullAccess » (ou une policy avec s3:CreateBucket, s3:PutBucketWebsite, "
+    "s3:PutBucketPolicy).\n"
+    "→ Alternative sans changer les droits : crée le bucket à la main dans la console "
+    "(Object Storage), puis relance avec --bucket <nom-du-bucket> — le script verra "
+    "qu'il t'appartient (HeadBucket OK) et n'appliquera que website + policy."
+)
+
+
 def bucket_state(client, bucket: str) -> str:
     """'owned' si HeadBucket réussit, sinon 'absent'.
 
@@ -179,6 +198,9 @@ def main() -> int:
                 "Choisis un autre nom avec --bucket.",
                 file=sys.stderr,
             )
+            return 1
+        if is_permission_error(exc):
+            print(PERMISSION_HINT, file=sys.stderr)
             return 1
         raise
     except RuntimeError as exc:

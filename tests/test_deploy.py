@@ -116,6 +116,15 @@ def test_ensure_bucket_retry_avec_sel_si_pris():
     assert nom == client.created[-1]
 
 
+def test_is_permission_error():
+    module = _load_setup_bucket()
+    assert module.is_permission_error(_client_error("Forbidden", 403))
+    assert module.is_permission_error(_client_error("AccessDenied", 403, operation="CreateBucket"))
+    assert not module.is_permission_error(
+        _client_error("BucketNameAlreadyExists", 409, operation="CreateBucket")
+    )
+
+
 def test_ensure_bucket_nom_explicite_pris_leve():
     module = _load_setup_bucket()
     pris = _client_error("BucketNameAlreadyExists", 409, operation="CreateBucket")

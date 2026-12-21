@@ -78,10 +78,16 @@ deliberément hors scope ici pour rester à ~0 €.
 
 ```bash
 pip install boto3 requests
-export SCW_ACCESS_KEY=... SCW_SECRET_KEY=...   # clés d'API IAM (profil Object Storage read/write)
+export SCW_ACCESS_KEY=... SCW_SECRET_KEY=...   # clé d'API IAM avec le jeu de permissions ObjectStorageFullAccess
 python deploy/setup_bucket.py --region fr-par \
     --access-key "$SCW_ACCESS_KEY" --secret-key "$SCW_SECRET_KEY"
 ```
+
+⚠️ La clé d'API doit avoir le jeu de permissions **ObjectStorageFullAccess**
+(IAM → Clés d'API → ta clé), sinon `CreateBucket` échoue en `403 Forbidden`.
+Alternative : crée le bucket à la main dans la console (Object Storage), puis
+relance avec `--bucket <nom-du-bucket>` — le script ne fera alors que website
++ policy.
 
 Les noms de bucket S3 sont **globalement uniques** : créer « photos-site »
 échoue avec `BucketNameAlreadyExists` si un autre compte l'a déjà pris. Le
