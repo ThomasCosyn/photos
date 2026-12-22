@@ -8,6 +8,7 @@ Scaleway ; Secret Manager optionnel). Ils ne sont jamais écrits dans le bucket.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -56,7 +57,11 @@ class Config:
 
 
 def parse_env_file(chemin: Path) -> dict[str, str]:
-    """Lit un fichier « KEY=VALUE » (commentaires « # » et lignes vides ignorés)."""
+    """Lit un fichier « KEY=VALUE ».
+
+    Sont ignorés : lignes vides, commentaires pleine ligne (« # … ») et
+    commentaires inline (« VALUE  # … », sauf si VALUE est entre guillemets).
+    """
     valeurs: dict[str, str] = {}
     if not chemin.is_file():
         return valeurs
@@ -65,7 +70,13 @@ def parse_env_file(chemin: Path) -> dict[str, str]:
         if not ligne or ligne.startswith("#") or "=" not in ligne:
             continue
         cle, _, valeur = ligne.partition("=")
-        valeurs[cle.strip()] = valeur.strip().strip('"').strip("'")
+        valeur = valeur.strip()
+        if valeur[:1] in ("\"", "'"):  # valeur quotée : on prend entre les guillemets
+            fin = valeur.find(valeur[0], 1)
+            valeur = valeur[1:fin] if fin != -1 else valeur[1:]
+        else:
+            valeur = re.sub(r"\s+#.*$", "", valeur)  # commentaire inline
+        valeurs[cle.strip()] = valeur
     return valeurs
 
 
