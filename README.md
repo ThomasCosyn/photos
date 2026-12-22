@@ -182,12 +182,16 @@ Test manuel avant le cron : déclenche la fonction une fois (bouton « Test » o
 ### 4. Premier build manuel (optionnel, pour voir tout de suite)
 
 ```bash
+# 0. Une seule fois : installer le package (rend la commande photos-site-build dispo)
+source .venv/bin/activate        # ou: python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+
 cat > ~/.config/photos-site.env <<'EOF'   # chmod 600 !
 NC_URL=https://cloud.example.org/remote.php/dav/files/<user>
 NC_USER=<user>
 NC_TOKEN=<mot-de-passe-app>
 SITE_PASSWORD=<mot-de-passe-du-site>
-S3_BUCKET=photos-site
+S3_BUCKET=<nom-exact-du-bucket-imprimé-par-setup_bucket.py>
 S3_REGION=fr-par
 SCW_ACCESS_KEY=...
 SCW_SECRET_KEY=...
@@ -196,6 +200,10 @@ chmod 600 ~/.config/photos-site.env
 photos-site-build --dry-run      # voir le plan sans rien uploader
 photos-site-build                # build réel du jour
 ```
+
+Le fichier `~/.config/photos-site.env` est lu automatiquement ; les variables
+exportées dans le shell (ex. `SCW_ACCESS_KEY`) prennent le dessus sur le fichier.
+Sans installation du package, équivalent : `PYTHONPATH=src python3 -m photos_site --dry-run`.
 
 ## Développement local
 
