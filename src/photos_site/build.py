@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 from datetime import date, datetime, timezone
 from urllib.parse import quote
 from uuid import uuid4
@@ -147,15 +148,20 @@ def run_build(
     jour = _today(cfg, today)
     genere_le = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+    debut_build = time.monotonic()
+    log.info("Phase 1/3 : index des images sous %s…", cfg.photos_dir)
     fichiers, index_source = _load_index(cfg, nc, s3, dry_run)
     if not fichiers:
         raise BuildError(f"Aucune image trouvée sous {cfg.photos_dir} — manifeste non modifié.")
     log.info("%d images trouvées (source : %s)", len(fichiers), index_source)
 
     if cfg.mode == "daily":
+        log.info("Phase 2/3 : tirage du jour + téléchargement/conversion WebP…")
         photos = _build_daily(cfg, nc, s3, fichiers, jour, dry_run)
     else:
+        log.info("Phase 2/3 : préparation du feed (lien public Nextcloud)…")
         photos = _build_feed(cfg, nc, fichiers)
+    log.info("Phase 3/3 : upload vers S3 + manifeste chiffré…")
 
     manifest = build_manifest(
         mode=cfg.mode,
@@ -191,6 +197,7 @@ def run_build(
         "image_keys": cles_images if cfg.mode == "daily" else [],
         "deleted_prefixes": supprimes,
         "dry_run": dry_run,
+        "duration_s": round(time.monotonic() - debut_build, 1),
     }
     log.info("Build terminé : %s", resume)
     return resume
@@ -208,13 +215,17 @@ def _build_daily(
     choisis = pick_daily(fichiers, cfg.daily_count, jour)
     prefix = f"{cfg.image_prefix}/{jour:%Y%m%d}-{uuid4().hex}"
     entrees: list[dict] = []
-    for f in choisis:
+    for i, f in enumerate(choisis, 1):
+        t0 = time.monotonic()
         data = nc.download(f.path)
         opt = optimize(data, f.name, cfg.max_width, cfg.webp_quality)
         cle = f"{prefix}/{uuid4().hex}{opt.ext}"
         if not dry_run:
             s3.put(cle, opt.data, opt.content_type, IMAGE_CACHE_CONTROL)
-        log.info("Photo du jour : %s -> %s (%d o)", f.path, cle, len(opt.data))
+        log.info(
+            "Photo %d/%d : %s (%.1f Mo -> %d ko WebP, %.1f s)",
+            i, len(choisis), f.path, len(data) / 1e6, len(opt.data) // 1024, time.monotonic() - t0,
+        )
         entrees.append(
             {
                 "src": f"{cfg.site_base_url}/{cle}",

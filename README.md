@@ -201,7 +201,14 @@ non lisible publiquement malgré la policy GetObject) pendant `INDEX_TTL_HOURS`
 cache refont le listing complet ; les builds quotidiens sont alors instantanés.
 Forcer un re-listing : `photos-site-build --refresh-index` (ou `INDEX_TTL_HOURS=0`).
 Le parallélisme du listing se règle avec `LIST_WORKERS` (8 par défaut — reste
-raisonnable pour un Nextcloud auto-hébergé).
+raisonnable pour un Nextcloud auto-hébergé ; si ton serveur peine, baisse à 4).
+
+**Progression visible** : le listing loggue tous les 25 dossiers
+(`Listing WebDAV : 150 dossiers explorés, 8320 images trouvées…`) et chaque
+PROPFIND en `DEBUG` (`-v`) ; le build loggue ses 3 phases et chaque photo
+téléchargée/convertie. Les requêtes ont des **timeouts** (10 s connexion,
+180 s lecture pour un PROPFIND) : une requête bloquée ne fige plus le build.
+Le résumé JSON contient `index_source` et `duration_s`.
 
 Estimation pour 27 ans × 12 mois (≈ 352 dossiers) : un PROPFIND par dossier,
 8 en parallèle → ~44 vagues. En LAN (build local, Nextcloud à la maison) :

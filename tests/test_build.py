@@ -37,6 +37,7 @@ def test_daily_build_complet(fichiers):
     assert resume["photos"] == 12
     assert resume["day"] == "2025-01-15"
     assert resume["total_images"] == 60
+    assert resume["duration_s"] >= 0
 
     # fichiers du site + manifeste publiés
     for nom in ("index.html", "app.js", "style.css", "manifest.json"):

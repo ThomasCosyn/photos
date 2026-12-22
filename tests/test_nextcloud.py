@@ -1,5 +1,7 @@
 """Tests du client Nextcloud (parsing PROPFIND, listing récursif, OCS)."""
 
+import logging
+
 import pytest
 from conftest import BASE_HREF, NC_BASE, FakeResponse, FakeSession, propfind_xml
 
@@ -94,6 +96,16 @@ def test_list_images_parallele_gros_arbre():
     images = nc.list_images("Photos", workers=4)
     assert len(images) == 3 * 12 * 3
     assert images == sorted(images, key=lambda f: f.path)
+
+
+def test_list_images_loggue_la_progression(caplog):
+    nc = Nextcloud(NC_BASE, "alice", "tok", session=_session_avec_arbo())
+    with caplog.at_level(logging.INFO, logger="photos_site.nextcloud"):
+        images = nc.list_images("Photos", workers=2, log_every=1)
+    assert len(images) == 3
+    messages = [r.message for r in caplog.records]
+    assert any("dossiers explorés" in m for m in messages)
+    assert any("Listing terminé" in m for m in messages)
 
 
 def test_list_images_erreur_http():

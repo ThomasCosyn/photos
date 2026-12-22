@@ -7,13 +7,20 @@ de passe principal. Arborescence des photos : `Photos/YYYY/MM`.
 
 from __future__ import annotations
 
+import logging
 import threading
+import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 import requests
+
+log = logging.getLogger("photos_site.nextcloud")
+
+PROPFIND_TIMEOUT = (10, 180)  # (connexion, lecture) en secondes
+DOWNLOAD_TIMEOUT = (10, 600)
 
 DAV = "{DAV:}"
 
@@ -123,44 +130,66 @@ class Nextcloud:
         return f"{self.base}/{quote(rel_path, safe='/')}"
 
     def _propfind(self, rel_path: str) -> list[DavEntry]:
+        debut = time.monotonic()
         reponse = self._session().request(
             "PROPFIND",
             self._url(rel_path),
             data=PROPFIND_BODY,
             headers={"Depth": "1", "Content-Type": "application/xml; charset=utf-8"},
+            timeout=PROPFIND_TIMEOUT,
         )
         if reponse.status_code != 207:
             raise RuntimeError(
                 f"PROPFIND {rel_path} : HTTP {reponse.status_code} — {reponse.text[:200]}"
             )
-        return parse_multistatus(reponse.content, self.base_href)
+        entrees = parse_multistatus(reponse.content, self.base_href)
+        log.debug(
+            "PROPFIND %s → %d entrées en %.2f s", rel_path, len(entrees), time.monotonic() - debut
+        )
+        return entrees
 
-    def list_images(self, root: str = "Photos", workers: int = 8) -> list[RemoteFile]:
+    def list_images(
+        self, root: str = "Photos", workers: int = 8, log_every: int = 25
+    ) -> list[RemoteFile]:
         """Liste récursive des images sous `root` (PROPFIND Depth: 1 par dossier,
         `workers` dossiers en parallèle), triées par chemin.
 
         Le tri garantit que le tirage aléatoire du jour (seed = date) est identique
         d'un build à l'autre, quel que soit l'ordre renvoyé par le serveur.
+        Loggue la progression tous les `log_every` dossiers.
         """
         from concurrent.futures import ThreadPoolExecutor
 
         images: list[RemoteFile] = []
         dossiers = [root.strip("/")]
+        fait = 0
+        debut = time.monotonic()
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             while dossiers:
                 suivants: list[str] = []
                 for entrees in pool.map(self._propfind, dossiers):
+                    fait += 1
                     for entree in entrees:
                         if entree.is_dir:
                             suivants.append(entree.path)
                         elif Path(entree.path).suffix.lower() in IMAGE_EXTS:
                             images.append(RemoteFile(path=entree.path, size=entree.size))
+                    if fait % log_every == 0:
+                        log.info(
+                            "Listing WebDAV : %d dossiers explorés, %d images trouvées…",
+                            fait, len(images),
+                        )
                 dossiers = suivants
+        log.info(
+            "Listing terminé : %d dossiers, %d images en %.1f s",
+            fait, len(images), time.monotonic() - debut,
+        )
         return sorted(images, key=lambda f: f.path)
 
     def download(self, rel_path: str) -> bytes:
         """Télécharge un fichier (GET streamé, jamais de grosse allocation intermédiaire)."""
-        with self._session().get(self._url(rel_path), stream=True) as reponse:
+        session = self._session()
+        with session.get(self._url(rel_path), stream=True, timeout=DOWNLOAD_TIMEOUT) as reponse:
             if reponse.status_code != 200:
                 raise RuntimeError(
                     f"GET {rel_path} : HTTP {reponse.status_code} — {reponse.text[:200]}"
