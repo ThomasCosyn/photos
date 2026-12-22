@@ -48,6 +48,26 @@ def test_principal_from_info():
     assert module.principal_from_info({}) is None
 
 
+def test_normalize_principal(monkeypatch):
+    module = _load_setup_bucket()
+    # préfixe explicite : tel quel
+    assert module.normalize_principal("user_id:u-1", "s") == "user_id:u-1"
+    assert module.normalize_principal("application_id:app-9", "s") == "application_id:app-9"
+    # UUID nu : résolu via l'API IAM (users 404, applications 200)
+    reponses = {"users": 404, "applications": 200}
+
+    def fake_get(url, headers=None, timeout=None):
+        kind = url.rsplit("/", 2)[-2]
+
+        class R:
+            status_code = reponses[kind]
+
+        return R()
+
+    monkeypatch.setattr("requests.get", fake_get)
+    assert module.normalize_principal("0daccfd8-1c4b", "s") == "application_id:0daccfd8-1c4b"
+
+
 def test_api_key_info_envoie_le_token_auth(monkeypatch):
     module = _load_setup_bucket()
     captures = {}

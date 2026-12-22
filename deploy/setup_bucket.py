@@ -53,7 +53,8 @@ import boto3
 from botocore.exceptions import ClientError
 
 POLICY_FILE = Path(__file__).parent / "bucket-policy.json"
-IAM_API_KEYS = "https://api.scaleway.com/iam/v1alpha1/api-keys"
+IAM_API = "https://api.scaleway.com/iam/v1alpha1"
+IAM_API_KEYS = f"{IAM_API}/api-keys"
 MAX_ATTEMPTS = 6
 
 
@@ -112,6 +113,28 @@ def principal_from_info(info: dict) -> str | None:
 def project_id_from_info(info: dict, access_key: str) -> str:
     """Projet Scaleway de la clé (nom de bucket déterministe). Repli : la clé elle-même."""
     return info.get("project_id") or access_key
+
+
+def normalize_principal(value: str, secret_key: str) -> str | None:
+    """Normalise --principal : « user_id:<id> » / « application_id:<id> ».
+
+    Un UUID nu est accepté et résolu via l'API IAM (users vs applications).
+    """
+    v = value.strip()
+    if v.startswith(("user_id:", "application_id:")):
+        return v
+    try:
+        import requests
+
+        for kind, prefix in (("users", "user_id"), ("applications", "application_id")):
+            reponse = requests.get(
+                f"{IAM_API}/{kind}/{v}", headers={"X-Auth-Token": secret_key}, timeout=10
+            )
+            if reponse.status_code == 200:
+                return f"{prefix}:{v}"
+    except Exception:
+        pass
+    return None
 
 
 def derive_bucket_name(base: str, project_id: str, salt: str = "") -> str:
@@ -202,8 +225,9 @@ def main() -> int:
     parser.add_argument("--endpoint", default=None, help="défaut: https://s3.<region>.scw.cloud")
     parser.add_argument("--access-key", required=True)
     parser.add_argument("--secret-key", required=True)
-    parser.add_argument("--principal", help="principal IAM dans la bucket policy "
-                        "(défaut: détecté via l'API IAM depuis la clé ; ex. user_id:<ID>)")
+    parser.add_argument("--principal", help="principal IAM dans la bucket policy : user_id:<ID>, "
+                        "application_id:<ID> ou UUID nu (résolu via l'API IAM) ; défaut: détecté "
+                        "depuis la clé d'API")
     args = parser.parse_args()
 
     endpoint = args.endpoint or f"https://s3.{args.region}.scw.cloud"
@@ -218,6 +242,8 @@ def main() -> int:
     info = api_key_info(args.access_key, args.secret_key)
     pid = project_id_from_info(info, args.access_key)
     principal = args.principal or principal_from_info(info)
+    if principal and ":" not in principal:
+        principal = normalize_principal(principal, args.secret_key)
     if not principal:
         print(
             "Impossible de détecter le principal IAM de la clé (user_id/application_id).\n"
@@ -253,23 +279,36 @@ def main() -> int:
         return 1
     print(f"Bucket prêt : {bucket} ({args.region})")
 
-    s3.put_bucket_website(
-        Bucket=bucket,
-        WebsiteConfiguration={
-            "IndexDocument": {"Suffix": "index.html"},
-            "ErrorDocument": {"Key": "index.html"},
-        },
-    )
-    print("Hébergement de site statique activé (index.html)")
-
+    # 1) D'ABORD la bucket policy : chez Scaleway, tant qu'une policy existe, tout
+    # principal non listé dedans est refusé (même PutBucketWebsite). L'Owner de
+    # l'organisation peut toujours modifier la policy, donc on la corrige d'abord.
     policy = render_policy(bucket, principal)
     try:
         s3.put_bucket_policy(Bucket=bucket, Policy=policy)
     except ClientError as exc:
-        print(f"Erreur PutBucketPolicy : {exc}\nPolicy envoyée :\n{policy}", file=sys.stderr)
+        print(
+            f"Erreur PutBucketPolicy : {exc}\nPolicy envoyée :\n{policy}\n"
+            "Si tu n'es pas Owner de l'organisation, corrige la policy du bucket dans la "
+            "console (ajoute le statement avec Principal SCW pour ton user/application).",
+            file=sys.stderr,
+        )
         return 1
     print(f"Bucket policy appliquée : GetObject public + accès complet pour {principal}")
     print("(Rappel Scaleway : avec une bucket policy, tout principal doit y être autorisé)")
+
+    # 2) Ensuite le website (maintenant autorisé par la policy pour le principal).
+    try:
+        s3.put_bucket_website(
+            Bucket=bucket,
+            WebsiteConfiguration={
+                "IndexDocument": {"Suffix": "index.html"},
+                "ErrorDocument": {"Key": "index.html"},
+            },
+        )
+        print("Hébergement de site statique activé (index.html)")
+    except ClientError as exc:
+        print(f"AVERTISSEMENT PutBucketWebsite : {exc} (active-le dans la console si besoin)",
+              file=sys.stderr)
 
     print(f"\nURL du site : https://{bucket}.s3-website.{args.region}.scw.cloud")
     print(f"→ Renseigne S3_BUCKET={bucket} dans les variables d'environnement de la fonction.")
