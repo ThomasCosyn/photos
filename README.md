@@ -234,6 +234,35 @@ ne sont jamais écrites dans le bucket.
 
 ### 3. La fonction cron (build quotidien)
 
+#### Pré-requis : le CLI `scw` a besoin de tes IDs par défaut
+
+Si une commande `scw ...` répond « Organization ID is required », le CLI n'a pas
+été initialisé avec ton organisation/projet (c'est `scw init` qui le fait
+d'habitude). Le plus simple : des variables d'environnement, à mettre dans
+`~/.bashrc` pour qu'elles persistent :
+
+```bash
+export SCW_DEFAULT_ORGANIZATION_ID=<ORG_ID>   # console → IAM → API keys → ta clé
+                                                   # (ou Settings de l'organisation)
+export SCW_DEFAULT_PROJECT_ID=<PROJET_ID>      # même endroit, « Default project »
+export SCW_DEFAULT_REGION=fr-par
+export SCW_DEFAULT_ZONE=fr-par-1
+```
+
+Pour trouver les IDs en ligne de commande (ta secret key suffit) :
+
+```bash
+curl -s -H "X-Auth-Token: $SCW_SECRET_KEY" \
+  "https://api.scaleway.com/account/v3/projects" \
+  | jq '.projects[] | {id, name, organization_id}'
+```
+
+Vérification : `scw config get default-organization-id` (ou `scw init` en
+interactif). Alternative sans toucher au fichier de config du snap :
+`scw config set default-organization-id=<ORG_ID> default-project-id=<PROJET_ID>`.
+
+#### Déploiement
+
 ```bash
 # 1. Le zip déployable (package + dépendances + site/)
 ./deploy/build_function_zip.sh          # produit deploy/photos-site-function.zip
