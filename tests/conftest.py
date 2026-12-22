@@ -94,10 +94,16 @@ class FakeSession:
         return self.request("POST", url, **kwargs)
 
 
-def propfind_xml(entries: list[tuple[str, bool, int]]) -> bytes:
-    """Construit un Multi-Status factice. Entrées : (chemin relatif, est_dossier, taille)."""
+def propfind_xml(entries: list[tuple[str, bool, int]], self_path: str | None = None) -> bytes:
+    """Construit un Multi-Status factice. Entrées : (chemin relatif, est_dossier, taille).
+
+    `self_path` : comme un vrai serveur WebDAV, le dossier lui-même est renvoyé
+    dans sa propre réponse PROPFIND (entrée collection) — indispensable pour
+    reproduire fidèlement le comportement réel.
+    """
     parties = ['<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">']
-    for rel, is_dir, taille in entries:
+    toutes = ([(self_path, True, 0)] if self_path else []) + list(entries)
+    for rel, is_dir, taille in toutes:
         href = f"{BASE_HREF}/{quote(rel, safe='/')}"
         res = "<d:collection/>" if is_dir else ""
         parties.append(

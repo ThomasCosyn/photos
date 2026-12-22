@@ -143,6 +143,9 @@ class Nextcloud:
                 f"PROPFIND {rel_path} : HTTP {reponse.status_code} — {reponse.text[:200]}"
             )
         entrees = parse_multistatus(reponse.content, self.base_href)
+        # Un PROPFIND renvoie le dossier lui-même : on l'exclut pour ne pas le re-visiter.
+        cible = rel_path.strip("/")
+        entrees = [e for e in entrees if e.path != cible]
         log.debug(
             "PROPFIND %s → %d entrées en %.2f s", rel_path, len(entrees), time.monotonic() - debut
         )
@@ -162,6 +165,7 @@ class Nextcloud:
 
         images: list[RemoteFile] = []
         dossiers = [root.strip("/")]
+        visites = set(dossiers)
         fait = 0
         debut = time.monotonic()
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -171,7 +175,9 @@ class Nextcloud:
                     fait += 1
                     for entree in entrees:
                         if entree.is_dir:
-                            suivants.append(entree.path)
+                            if entree.path not in visites:  # jamais deux fois le même dossier
+                                visites.add(entree.path)
+                                suivants.append(entree.path)
                         elif Path(entree.path).suffix.lower() in IMAGE_EXTS:
                             images.append(RemoteFile(path=entree.path, size=entree.size))
                     if fait % log_every == 0:

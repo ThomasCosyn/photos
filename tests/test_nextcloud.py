@@ -38,16 +38,19 @@ def test_parse_multistatus_ignore_propstat_non_200():
 def _session_avec_arbo() -> FakeSession:
     session = FakeSession()
     # Enregistrer les routes les plus spécifiques d'abord (match par sous-chaîne).
+    # Chaque réponse contient son entrée « self » comme un vrai serveur WebDAV.
     session.add(
         "PROPFIND", "/Photos/2024/07",
         FakeResponse(207, propfind_xml([
             ("Photos/2024/07/IMG 1.JPG", False, 100),
             ("Photos/2024/07/a.png", False, 50),
-        ])),
+        ], self_path="Photos/2024/07")),
     )
     session.add(
         "PROPFIND", "/Photos/2024/08",
-        FakeResponse(207, propfind_xml([("Photos/2024/08/b.heic", False, 10)])),
+        FakeResponse(207, propfind_xml(
+            [("Photos/2024/08/b.heic", False, 10)], self_path="Photos/2024/08"
+        )),
     )
     session.add(
         "PROPFIND", "/Photos/2024",
@@ -55,11 +58,11 @@ def _session_avec_arbo() -> FakeSession:
             ("Photos/2024/07", True, 0),
             ("Photos/2024/08", True, 0),
             ("Photos/2024/README.txt", False, 3),
-        ])),
+        ], self_path="Photos/2024")),
     )
     session.add(
         "PROPFIND", "/Photos",
-        FakeResponse(207, propfind_xml([("Photos/2024", True, 0)])),
+        FakeResponse(207, propfind_xml([("Photos/2024", True, 0)], self_path="Photos")),
     )
     return session
 
@@ -83,19 +86,24 @@ def test_list_images_parallele_gros_arbre():
     for y in annees:
         for m in range(1, 13):
             fichiers = [(f"Photos/{y}/{m:02d}/img{i}.jpg", False, 10) for i in range(3)]
-            reponse = FakeResponse(207, propfind_xml(fichiers))
+            reponse = FakeResponse(207, propfind_xml(fichiers, self_path=f"Photos/{y}/{m:02d}"))
             session.add("PROPFIND", f"/Photos/{y}/{m:02d}", reponse)
     for y in annees:
         mois = [(f"Photos/{y}/{m:02d}", True, 0) for m in range(1, 13)]
-        session.add("PROPFIND", f"/Photos/{y}", FakeResponse(207, propfind_xml(mois)))
+        reponse = FakeResponse(207, propfind_xml(mois, self_path=f"Photos/{y}"))
+        session.add("PROPFIND", f"/Photos/{y}", reponse)
+    annees_liste = [(f"Photos/{y}", True, 0) for y in annees]
     session.add(
         "PROPFIND", "/Photos",
-        FakeResponse(207, propfind_xml([(f"Photos/{y}", True, 0) for y in annees])),
+        FakeResponse(207, propfind_xml(annees_liste, self_path="Photos")),
     )
     nc = Nextcloud(NC_BASE, "alice", "tok", session=session)
     images = nc.list_images("Photos", workers=4)
     assert len(images) == 3 * 12 * 3
     assert images == sorted(images, key=lambda f: f.path)
+    # régression : malgré les entrées « self », chaque image n'apparaît qu'une fois
+    # et le listing se termine (l'ancien code bouclait indéfiniment)
+    assert len({f.path for f in images}) == len(images)
 
 
 def test_list_images_loggue_la_progression(caplog):
