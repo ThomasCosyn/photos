@@ -19,6 +19,8 @@ Dans les deux modes, `manifest.json` est écrit **en dernier** : si le build
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from datetime import date, datetime, timezone
 from urllib.parse import quote
@@ -29,7 +31,7 @@ from .config import Config
 from .images import optimize
 from .manifest import build_manifest, encrypt_manifest, pick_daily
 from .months import label_for
-from .nextcloud import Nextcloud
+from .nextcloud import Nextcloud, RemoteFile
 from .s3 import S3Store
 
 log = logging.getLogger("photos_site.build")
@@ -47,6 +49,54 @@ IMAGE_CACHE_CONTROL = "public, max-age=86400"
 
 class BuildError(RuntimeError):
     """Build impossible (ex. aucune image trouvée) — on ne touche à rien au bucket."""
+
+
+def index_cache_key(site_password: str) -> str:
+    """Clé du cache de l'index des photos dans le bucket.
+
+    La bucket policy rend tout objet lisible en GetObject : la seule protection
+    est l'imprédictibilité de la clé, dérivée du mot de passe du site (sha256).
+    """
+    digest = hashlib.sha256(f"index:{site_password}".encode()).hexdigest()[:16]
+    return f"state/{digest}/photos-index.json"
+
+
+def _load_index(cfg: Config, nc: Nextcloud, s3: S3Store, dry_run: bool) -> tuple[list, str]:
+    """Index des images : cache bucket si frais (TTL), sinon listing WebDAV complet.
+
+    Retourne (fichiers, source) avec source = "cache" | "webdav".
+    """
+    cle = index_cache_key(cfg.site_password)
+    if cfg.index_ttl_hours > 0:
+        brut = s3.get(cle)
+        if brut is not None:
+            try:
+                data = json.loads(brut.decode("utf-8"))
+                age_h = (
+                    datetime.now(timezone.utc) - datetime.fromisoformat(data["fetched_at"])
+                ).total_seconds() / 3600
+                if age_h < cfg.index_ttl_hours:
+                    fichiers = [RemoteFile(f["path"], f["size"]) for f in data["files"]]
+                    log.info("Index en cache (%s, %.1f h) : %d images", cle, age_h, len(fichiers))
+                    return fichiers, "cache"
+            except (ValueError, KeyError) as exc:
+                log.warning("Cache d'index illisible (%s) — re-listing WebDAV", exc)
+    log.info(
+        "Listing WebDAV complet sous %s (parallèle ; peut prendre un moment "
+        "avec beaucoup de photos)…",
+        cfg.photos_dir,
+    )
+    fichiers = nc.list_images(cfg.photos_dir, workers=8)
+    if fichiers and not dry_run:
+        payload = {
+            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "photos_dir": cfg.photos_dir,
+            "files": [{"path": f.path, "size": f.size} for f in fichiers],
+        }
+        corps = json.dumps(payload).encode("utf-8")
+        s3.put(cle, corps, "application/json", "no-cache", acl="private")
+        log.info("Index mis en cache : %s (%d images)", cle, len(fichiers))
+    return fichiers, "webdav"
 
 
 def _today(cfg: Config, today: date | None) -> date:
@@ -97,11 +147,10 @@ def run_build(
     jour = _today(cfg, today)
     genere_le = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    log.info("Listing des images sous %s …", cfg.photos_dir)
-    fichiers = nc.list_images(cfg.photos_dir)
+    fichiers, index_source = _load_index(cfg, nc, s3, dry_run)
     if not fichiers:
         raise BuildError(f"Aucune image trouvée sous {cfg.photos_dir} — manifeste non modifié.")
-    log.info("%d images trouvées", len(fichiers))
+    log.info("%d images trouvées (source : %s)", len(fichiers), index_source)
 
     if cfg.mode == "daily":
         photos = _build_daily(cfg, nc, s3, fichiers, jour, dry_run)
@@ -135,6 +184,7 @@ def run_build(
         "day": jour.isoformat(),
         "generated_at": genere_le,
         "total_images": len(fichiers),
+        "index_source": index_source,
         "photos": len(photos),
         "manifest_key": cfg.manifest_key,
         "site_files": uploades,

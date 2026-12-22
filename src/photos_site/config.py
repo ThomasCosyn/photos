@@ -61,6 +61,7 @@ class Config:
     image_prefix: str = "p"  # les images copiées dans le bucket vivent sous "p/<date>-<uuid>/"
     max_width: int = 1600
     webp_quality: int = 82
+    index_ttl_hours: float = 6.0  # durée de validité du cache de l'index des photos (0 = jamais)
 
     @property
     def manifest_key(self) -> str:
@@ -154,6 +155,7 @@ def load_config(
         image_prefix=env.get("IMAGE_PREFIX", "p"),
         max_width=int(env.get("MAX_WIDTH", "1600")),
         webp_quality=int(env.get("WEBP_QUALITY", "82")),
+        index_ttl_hours=float(env.get("INDEX_TTL_HOURS", "6")),
     )
     if cfg.mode not in ("daily", "feed"):
         raise ConfigError(f"MODE invalide : {cfg.mode!r} (attendu : daily ou feed)")

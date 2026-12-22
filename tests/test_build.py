@@ -1,12 +1,13 @@
 """Tests du build complet (modes daily / feed) avec Nextcloud et S3 factices."""
 
+import json
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from conftest import FakeNC, FakeS3, make_env
 
-from photos_site.build import BuildError, run_build
+from photos_site.build import BuildError, index_cache_key, run_build
 from photos_site.config import load_config
 from photos_site.manifest import decrypt_manifest
 
@@ -134,3 +135,51 @@ def test_dry_run_ne_upload_rien(fichiers):
     assert resume["dry_run"] is True
     assert resume["photos"] == 12
     assert s3.objets == {}
+
+
+def _seed_index(s3: FakeS3, cfg, fichiers, age_hours: float = 0.0):
+    maintenant = datetime.now(timezone.utc)
+    payload = {
+        "fetched_at": (maintenant - timedelta(hours=age_hours)).isoformat(timespec="seconds"),
+        "photos_dir": "Photos",
+        "files": [{"path": f.path, "size": f.size} for f in fichiers],
+    }
+    cle = index_cache_key(cfg.site_password)
+    s3.put(cle, json.dumps(payload).encode(), "application/json", "no-cache")
+
+
+def test_index_cache_frais_reutilise(fichiers):
+    cfg = load_config(make_env())
+    s3 = FakeS3()
+    _seed_index(s3, cfg, fichiers, age_hours=1)
+    nc = FakeNC(fichiers)
+    resume = run_build(cfg, nc=nc, s3=s3, today=JOUR, dry_run=True)
+    assert nc.list_calls == 0  # aucun listing WebDAV
+    assert resume["index_source"] == "cache"
+    assert resume["photos"] == 12
+
+
+def test_index_cache_expire_re_liste(fichiers):
+    cfg = load_config(make_env())
+    s3 = FakeS3()
+    _seed_index(s3, cfg, fichiers, age_hours=48)  # TTL 6 h dépassé
+    nc = FakeNC(fichiers)
+    resume = run_build(cfg, nc=nc, s3=s3, today=JOUR, dry_run=True)
+    assert nc.list_calls == 1
+    assert resume["index_source"] == "webdav"
+
+
+def test_dry_run_ne_ecrit_pas_le_cache(fichiers):
+    cfg = load_config(make_env())
+    s3 = FakeS3()
+    run_build(cfg, nc=FakeNC(fichiers), s3=s3, today=JOUR, dry_run=True)
+    assert not [k for k in s3.objets if k.startswith("state/")]
+
+
+def test_cache_ecrit_apres_listing_et_cle_sans_mdp(fichiers):
+    cfg = load_config(make_env())
+    s3 = FakeS3()
+    run_build(cfg, nc=FakeNC(fichiers), s3=s3, today=JOUR, dry_run=False)
+    cle = index_cache_key(cfg.site_password)
+    assert s3.get(cle) is not None
+    assert cfg.site_password not in cle  # la clé ne fuite pas le mot de passe

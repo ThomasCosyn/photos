@@ -6,6 +6,8 @@ identifiants = clés d'API IAM Scaleway (SCW_ACCESS_KEY / SCW_SECRET_KEY).
 
 from __future__ import annotations
 
+from botocore.exceptions import ClientError
+
 
 class S3Store:
     """Petit wrapper boto3 autour du bucket du site."""
@@ -45,6 +47,15 @@ class S3Store:
             CacheControl=cache_control,
             ACL=acl,
         )
+
+    def get(self, key: str) -> bytes | None:
+        """Lit un objet (None s'il n'existe pas)."""
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                return None
+            raise
 
     def list_prefixes(self, prefix: str, delimiter: str = "/") -> list[str]:
         """Préfixes « dossiers » sous `prefix` (ex. p/20250115-xxxx/)."""

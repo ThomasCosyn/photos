@@ -7,6 +7,7 @@ de passe principal. Arborescence des photos : `Photos/YYYY/MM`.
 
 from __future__ import annotations
 
+import threading
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -100,14 +101,29 @@ class Nextcloud:
         self.base = base_url.rstrip("/")
         self.public = (public_url or f"{urlsplit(self.base).scheme}://{urlsplit(self.base).netloc}").rstrip("/")
         self.base_href = "/" + urlsplit(self.base).path.strip("/")
-        self.session = session if session is not None else requests.Session()
-        self.session.auth = (user, token)
+        self.user = user
+        self.token = token
+        self._injected = session
+        self._local = threading.local()
+        if session is not None:
+            session.auth = (user, token)
+
+    def _session(self) -> requests.Session:
+        """Session par thread (le listing parallèle partage les connexions HTTP)."""
+        if self._injected is not None:
+            return self._injected
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = requests.Session()
+            session.auth = (self.user, self.token)
+            self._local.session = session
+        return session
 
     def _url(self, rel_path: str) -> str:
         return f"{self.base}/{quote(rel_path, safe='/')}"
 
     def _propfind(self, rel_path: str) -> list[DavEntry]:
-        reponse = self.session.request(
+        reponse = self._session().request(
             "PROPFIND",
             self._url(rel_path),
             data=PROPFIND_BODY,
@@ -119,26 +135,32 @@ class Nextcloud:
             )
         return parse_multistatus(reponse.content, self.base_href)
 
-    def list_images(self, root: str = "Photos") -> list[RemoteFile]:
-        """Liste récursive (Depth: 1 par dossier) des images sous `root`, triées par chemin.
+    def list_images(self, root: str = "Photos", workers: int = 8) -> list[RemoteFile]:
+        """Liste récursive des images sous `root` (PROPFIND Depth: 1 par dossier,
+        `workers` dossiers en parallèle), triées par chemin.
 
         Le tri garantit que le tirage aléatoire du jour (seed = date) est identique
         d'un build à l'autre, quel que soit l'ordre renvoyé par le serveur.
         """
+        from concurrent.futures import ThreadPoolExecutor
+
         images: list[RemoteFile] = []
-        pile = [root.strip("/")]
-        while pile:
-            courant = pile.pop()
-            for entree in self._propfind(courant):
-                if entree.is_dir:
-                    pile.append(entree.path)
-                elif Path(entree.path).suffix.lower() in IMAGE_EXTS:
-                    images.append(RemoteFile(path=entree.path, size=entree.size))
+        dossiers = [root.strip("/")]
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            while dossiers:
+                suivants: list[str] = []
+                for entrees in pool.map(self._propfind, dossiers):
+                    for entree in entrees:
+                        if entree.is_dir:
+                            suivants.append(entree.path)
+                        elif Path(entree.path).suffix.lower() in IMAGE_EXTS:
+                            images.append(RemoteFile(path=entree.path, size=entree.size))
+                dossiers = suivants
         return sorted(images, key=lambda f: f.path)
 
     def download(self, rel_path: str) -> bytes:
         """Télécharge un fichier (GET streamé, jamais de grosse allocation intermédiaire)."""
-        with self.session.get(self._url(rel_path), stream=True) as reponse:
+        with self._session().get(self._url(rel_path), stream=True) as reponse:
             if reponse.status_code != 200:
                 raise RuntimeError(
                     f"GET {rel_path} : HTTP {reponse.status_code} — {reponse.text[:200]}"
@@ -155,7 +177,7 @@ class Nextcloud:
         """
         chemin = "/" + rel_path.strip("/")
         headers = {"OCS-APIRequest": "true"}
-        reponse = self.session.get(
+        reponse = self._session().get(
             self._ocs_shares_url(), params={"path": chemin, "format": "json"}, headers=headers
         )
         reponse.raise_for_status()
@@ -166,7 +188,7 @@ class Nextcloud:
                 and (share.get("path") or "").strip("/") == rel_path.strip("/")
             ):
                 return str(share["token"])
-        reponse = self.session.post(
+        reponse = self._session().post(
             self._ocs_shares_url(),
             params={"format": "json"},
             data={"path": chemin, "shareType": "3", "permissions": "1"},

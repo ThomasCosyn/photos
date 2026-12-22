@@ -39,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--site-dir", type=Path, help="dossier statique (défaut: site/ du repo)")
     parser.add_argument("--env-file", type=Path, help="fichier KEY=VALUE optionnel")
     parser.add_argument("--dry-run", action="store_true", help="ne rien uploader, afficher le plan")
+    parser.add_argument("--refresh-index", action="store_true",
+                        help="ignore le cache de l'index des photos et re-liste tout le WebDAV")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
 
@@ -64,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         cfg = load_config(env, mode=args.mode, count=args.count, site_dir=args.site_dir)
+        if args.refresh_index:
+            cfg.index_ttl_hours = 0.0
         today = date.fromisoformat(args.date) if args.date else None
         resume = run_build(cfg, today=today, dry_run=args.dry_run)
     except (ConfigError, ValueError) as exc:

@@ -118,8 +118,10 @@ class FakeNC:
         self.public = public
         self._cache: dict[str, bytes] = {}
         self.share_calls: list[str] = []
+        self.list_calls = 0
 
-    def list_images(self, root: str = "Photos"):
+    def list_images(self, root: str = "Photos", workers: int = 8):
+        self.list_calls += 1
         return sorted(self.files, key=lambda f: f.path)
 
     def download(self, path: str) -> bytes:
@@ -148,6 +150,10 @@ class FakeS3:
             "cache_control": cache_control,
             "acl": acl,
         }
+
+    def get(self, key):
+        obj = self.objets.get(key)
+        return None if obj is None else obj["data"]
 
     def list_prefixes(self, prefix, delimiter="/"):
         prefixes = set()

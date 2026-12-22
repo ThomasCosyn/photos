@@ -190,6 +190,17 @@ Test manuel avant le cron : déclenche la fonction une fois (bouton « Test » o
 > depuis n'importe quel cron (GitHub Actions `schedule`, cron local…), pourvu que
 > les variables d'environnement soient renseignées.
 
+### 3 bis. Performance avec beaucoup de photos (100 Go, dizaines de milliers de fichiers)
+
+Le temps de listing dépend du **nombre de dossiers/fichiers**, pas des Go. Le
+listing WebDAV est fait **en parallèle** (8 dossiers à la fois, PROPFIND
+`Depth: 1`), et le résultat est **mis en cache dans le bucket** à une clé dérivée
+du mot de passe du site (`state/<hash>/photos-index.json` — inguessable, donc
+non lisible publiquement malgré la policy GetObject) pendant `INDEX_TTL_HOURS`
+(6 h par défaut) : seuls le premier build et les builds après expiration du
+cache refont le listing complet ; les builds quotidiens sont alors instantanés.
+Forcer un re-listing : `photos-site-build --refresh-index` (ou `INDEX_TTL_HOURS=0`).
+
 ### 4. Premier build manuel (optionnel, pour voir tout de suite)
 
 ```bash

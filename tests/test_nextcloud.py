@@ -74,6 +74,28 @@ def test_list_images_recursif_trie_et_filtre():
     assert images[0].ext == ".jpg"
 
 
+def test_list_images_parallele_gros_arbre():
+    session = FakeSession()
+    annees = (2022, 2023, 2024)
+    # Enregistrer les routes les plus spécifiques d'abord (match par sous-chaîne).
+    for y in annees:
+        for m in range(1, 13):
+            fichiers = [(f"Photos/{y}/{m:02d}/img{i}.jpg", False, 10) for i in range(3)]
+            reponse = FakeResponse(207, propfind_xml(fichiers))
+            session.add("PROPFIND", f"/Photos/{y}/{m:02d}", reponse)
+    for y in annees:
+        mois = [(f"Photos/{y}/{m:02d}", True, 0) for m in range(1, 13)]
+        session.add("PROPFIND", f"/Photos/{y}", FakeResponse(207, propfind_xml(mois)))
+    session.add(
+        "PROPFIND", "/Photos",
+        FakeResponse(207, propfind_xml([(f"Photos/{y}", True, 0) for y in annees])),
+    )
+    nc = Nextcloud(NC_BASE, "alice", "tok", session=session)
+    images = nc.list_images("Photos", workers=4)
+    assert len(images) == 3 * 12 * 3
+    assert images == sorted(images, key=lambda f: f.path)
+
+
 def test_list_images_erreur_http():
     session = FakeSession()  # aucune route -> 404
     nc = Nextcloud(NC_BASE, "alice", "tok", session=session)

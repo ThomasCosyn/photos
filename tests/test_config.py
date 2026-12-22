@@ -25,6 +25,11 @@ def test_config_manquante():
         load_config(env)
 
 
+def test_config_index_ttl():
+    assert load_config(make_env()).index_ttl_hours == 6.0
+    assert load_config(make_env(INDEX_TTL_HOURS="0")).index_ttl_hours == 0.0
+
+
 def test_config_placeholder_non_remplace():
     with pytest.raises(ConfigError, match="placeholder"):
         load_config(make_env(NC_URL="https://<ton-cloud>/remote.php/dav/files/<user>"))
