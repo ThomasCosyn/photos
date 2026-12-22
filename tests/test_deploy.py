@@ -41,28 +41,31 @@ def test_render_policy_substitue_et_valide():
     assert "__" not in rendu
 
 
-def test_bearer_principal(monkeypatch):
+def test_principal_from_info():
     module = _load_setup_bucket()
+    assert module.principal_from_info({"user_id": "u-1"}) == "user_id:u-1"
+    assert module.principal_from_info({"application_id": "app-9"}) == "application_id:app-9"
+    assert module.principal_from_info({}) is None
+
+
+def test_api_key_info_envoie_le_token_auth(monkeypatch):
+    module = _load_setup_bucket()
+    captures = {}
 
     class R:
         status_code = 200
 
-        def __init__(self, data):
-            self._data = data
-
         def json(self):
-            return self._data
+            return {"project_id": "p-1", "user_id": "u-1"}
 
-    monkeypatch.setattr(
-        "requests.get", lambda *a, **k: R({"user_id": "u-1", "application_id": None})
-    )
-    assert module.bearer_principal("SCWxxx") == "user_id:u-1"
-    monkeypatch.setattr(
-        "requests.get", lambda *a, **k: R({"user_id": None, "application_id": "app-9"})
-    )
-    assert module.bearer_principal("SCWxxx") == "application_id:app-9"
-    monkeypatch.setattr("requests.get", lambda *a, **k: (_ for _ in ()).throw(OSError()))
-    assert module.bearer_principal("SCWxxx") is None
+    def fake_get(url, headers=None, timeout=None):
+        captures["headers"] = headers
+        return R()
+
+    monkeypatch.setattr("requests.get", fake_get)
+    info = module.api_key_info("SCWxxx", "secret-abc")
+    assert info["user_id"] == "u-1"
+    assert captures["headers"]["X-Auth-Token"] == "secret-abc"  # obligatoire côté Scaleway
 
 
 def test_hash8_deterministe_et_court():

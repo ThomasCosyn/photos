@@ -74,12 +74,20 @@ def hash8(*parts: str) -> str:
     return hashlib.sha256(":".join(parts).encode("utf-8")).hexdigest()[:8]
 
 
-def api_key_info(access_key: str) -> dict:
-    """Infos IAM de la clé d'API (project_id, user_id, application_id) via l'API IAM."""
+def api_key_info(access_key: str, secret_key: str) -> dict:
+    """Infos IAM de la clé d'API (project_id, user_id, application_id).
+
+    L'API Scaleway exige le header `X-Auth-Token` (secret key) sur **chaque**
+    requête, y compris ce GET.
+    """
     try:
         import requests
 
-        reponse = requests.get(f"{IAM_API_KEYS}/{access_key}", timeout=10)
+        reponse = requests.get(
+            f"{IAM_API_KEYS}/{access_key}",
+            headers={"X-Auth-Token": secret_key},
+            timeout=10,
+        )
         if reponse.status_code == 200:
             return reponse.json()
     except Exception:
@@ -87,29 +95,23 @@ def api_key_info(access_key: str) -> dict:
     return {}
 
 
-def project_id_from_access_key(access_key: str, info: dict | None = None) -> str:
-    """Projet Scaleway propriétaire de la clé d'API (pour un nom déterministe).
-
-    Repli : la clé elle-même (elle n'est hachée que localement, et n'est de
-    toute façon envoyée qu'à l'API Scaleway).
-    """
-    info = info if info is not None else api_key_info(access_key)
-    return info.get("project_id") or access_key
-
-
-def bearer_principal(access_key: str, info: dict | None = None) -> str | None:
+def principal_from_info(info: dict) -> str | None:
     """Principal IAM de la clé : « user_id:<id> » ou « application_id:<id> ».
 
     Indispensable dans la bucket policy : chez Scaleway, **dès qu'une bucket
     policy existe, chaque principal doit y être explicitement autorisé**
     (sinon AccessDenied même pour le propriétaire).
     """
-    info = info if info is not None else api_key_info(access_key)
     if info.get("user_id"):
         return f"user_id:{info['user_id']}"
     if info.get("application_id"):
         return f"application_id:{info['application_id']}"
     return None
+
+
+def project_id_from_info(info: dict, access_key: str) -> str:
+    """Projet Scaleway de la clé (nom de bucket déterministe). Repli : la clé elle-même."""
+    return info.get("project_id") or access_key
 
 
 def derive_bucket_name(base: str, project_id: str, salt: str = "") -> str:
@@ -213,14 +215,15 @@ def main() -> int:
         aws_secret_access_key=args.secret_key,
     )
 
-    info = api_key_info(args.access_key)
-    pid = project_id_from_access_key(args.access_key, info)
-    principal = args.principal or bearer_principal(args.access_key, info)
+    info = api_key_info(args.access_key, args.secret_key)
+    pid = project_id_from_info(info, args.access_key)
+    principal = args.principal or principal_from_info(info)
     if not principal:
         print(
-            "Impossible de détecter le principal IAM (user_id/application_id) de la clé. "
-            "Passe --principal user_id:<ID> ou application_id:<ID> "
-            "(visible dans IAM → API keys → ta clé).",
+            "Impossible de détecter le principal IAM de la clé (user_id/application_id).\n"
+            "Pour le voir : scw iam api-key get \"$SCW_ACCESS_KEY\" (user_id / application_id)\n"
+            "ou console : IAM → API keys → ta clé → application/utilisateur lié.\n"
+            "Puis passe : --principal user_id:<ID>  (ou application_id:<ID>).",
             file=sys.stderr,
         )
         return 1
