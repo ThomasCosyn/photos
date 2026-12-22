@@ -86,7 +86,7 @@ def _load_index(cfg: Config, nc: Nextcloud, s3: S3Store, dry_run: bool) -> tuple
         "avec beaucoup de photos)…",
         cfg.photos_dir,
     )
-    fichiers = nc.list_images(cfg.photos_dir, workers=8)
+    fichiers = nc.list_images(cfg.photos_dir, workers=cfg.list_workers)
     if fichiers and not dry_run:
         payload = {
             "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),

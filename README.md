@@ -200,6 +200,16 @@ non lisible publiquement malgré la policy GetObject) pendant `INDEX_TTL_HOURS`
 (6 h par défaut) : seuls le premier build et les builds après expiration du
 cache refont le listing complet ; les builds quotidiens sont alors instantanés.
 Forcer un re-listing : `photos-site-build --refresh-index` (ou `INDEX_TTL_HOURS=0`).
+Le parallélisme du listing se règle avec `LIST_WORKERS` (8 par défaut — reste
+raisonnable pour un Nextcloud auto-hébergé).
+
+Estimation pour 27 ans × 12 mois (≈ 352 dossiers) : un PROPFIND par dossier,
+8 en parallèle → ~44 vagues. En LAN (build local, Nextcloud à la maison) :
+quelques secondes. En WAN (fonction Scaleway → Nextcloud distant), avec
+~0,2–0,5 s par requête : **environ 30 s à 2 min** pour le listing complet,
+plus quelques secondes de parsing XML (~25 000 entrées ≈ 8 Mo). Le cache rend
+ensuite les builds instantanés. Pense à vérifier le **timeout de la fonction**
+(300 s par défaut, réglable dans la console) au cas où ton Nextcloud serait lent.
 
 ### 4. Premier build manuel (optionnel, pour voir tout de suite)
 

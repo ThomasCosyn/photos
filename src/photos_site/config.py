@@ -62,6 +62,7 @@ class Config:
     max_width: int = 1600
     webp_quality: int = 82
     index_ttl_hours: float = 6.0  # durée de validité du cache de l'index des photos (0 = jamais)
+    list_workers: int = 8  # dossiers listés en parallèle pendant le PROPFIND
 
     @property
     def manifest_key(self) -> str:
@@ -156,6 +157,7 @@ def load_config(
         max_width=int(env.get("MAX_WIDTH", "1600")),
         webp_quality=int(env.get("WEBP_QUALITY", "82")),
         index_ttl_hours=float(env.get("INDEX_TTL_HOURS", "6")),
+        list_workers=int(env.get("LIST_WORKERS", "8")),
     )
     if cfg.mode not in ("daily", "feed"):
         raise ConfigError(f"MODE invalide : {cfg.mode!r} (attendu : daily ou feed)")

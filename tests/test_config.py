@@ -28,6 +28,8 @@ def test_config_manquante():
 def test_config_index_ttl():
     assert load_config(make_env()).index_ttl_hours == 6.0
     assert load_config(make_env(INDEX_TTL_HOURS="0")).index_ttl_hours == 0.0
+    assert load_config(make_env()).list_workers == 8
+    assert load_config(make_env(LIST_WORKERS="16")).list_workers == 16
 
 
 def test_config_placeholder_non_remplace():
