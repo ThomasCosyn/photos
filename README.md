@@ -235,24 +235,44 @@ ne sont jamais écrites dans le bucket.
 ### 3. La fonction cron (build quotidien)
 
 ```bash
-./deploy/build_function_zip.sh        # produit deploy/photos-site-function.zip
+# 1. Le zip déployable (package + dépendances + site/)
+./deploy/build_function_zip.sh          # produit deploy/photos-site-function.zip
 
-scw function namespace create name=photos region=fr-par 2>/dev/null || true
+# 2. Namespace puis fonction (note les IDs affichés)
+scw function namespace create name=photos region=fr-par
 scw function deploy name=photos-site-build region=fr-par \
-    runtime=python312 handler=photos_site.handler:handler \
-    zip=deploy/photos-site-function.zip
-# puis règle les variables d'environnement dans la console (étape 2)
+    namespace-id=<NS_ID> runtime=python312 handler=photos_site.handler:handler \
+    zip-file=deploy/photos-site-function.zip
+scw function function list region=fr-par        # note <FUNCTION_ID>
+
+# 3. Variables d'environnement dans la CONSOLE (étape 2 ci-dessus) :
+#    Functions → photos-site-build → « Variables d'environnement »
+#    NC_URL, NC_USER, NC_TOKEN, SITE_PASSWORD,
+#    S3_BUCKET, S3_REGION=fr-par, SCW_ACCESS_KEY, SCW_SECRET_KEY,
+#    MODE=daily, DAILY_COUNT=12, TZ=Europe/Paris
+#    + dans la console, timeout de la fonction ≥ 600 s si le listing est long
+
+# 4. Trigger cron : toutes les nuits à 4 h UTC (≈ 5–6 h heure de Paris)
+scw function cron create region=fr-par name=quotidien \
+    function-id=<FUNCTION_ID> schedule="0 4 * * *" args='{}'
+scw function cron list region=fr-par             # vérifier
 ```
 
-Puis ajoute un **trigger cron** sur la fonction, ex. `0 4 * * *` (UTC) pour un build
-vers 5–6 h du matin, heure de Paris :
-
-```bash
-scw function trigger create function-id=<id> region=fr-par type=cron cron="0 4 * * *" args='{}'
-```
-
-Test manuel avant le cron : déclenche la fonction une fois (bouton « Test » ou
-`scw function function invoke` / appel HTTP), puis ouvre l'URL du bucket.
+- Les crons Scaleway sont en **UTC** : `0 4 * * *` = 4 h UTC = 5 h (été) / 6 h (hiver)
+  à Paris. Le tirage des 12 photos est seedé sur la date à Paris (`TZ=Europe/Paris`),
+  donc elles suivent bien le jour local.
+- Alternative console pour le cron : Functions → ta fonction → Triggers →
+  « Create trigger » → type **CRON** → schedule `0 4 * * *` (UTC) → args `{}`.
+- `args` est passé en JSON au handler : `{}` = build réel, et
+  `args='{"overrides":{"dry_run":true}}'` = run de test sans rien publier.
+- Test manuel avant le cron : bouton « Test » dans la console, ou
+  `scw function function invoke <FUNCTION_ID> region=fr-par` avec le body `{}` ;
+  les logs de la fonction affichent le résumé JSON du build.
+- Un seul run par jour est couvert par le **tier gratuit** (1 M requêtes/mois,
+  400 000 Go-s/mois).
+- Redéploiement après un `git pull` : regénère le zip et relance le même
+  `scw function deploy ...` (mêmes `name`/`namespace-id` : la fonction est mise
+  à jour en place).
 
 > Le builder est un simple CLI (`photos-site-build`) : tu peux aussi le lancer
 > depuis n'importe quel cron (GitHub Actions `schedule`, cron local…), pourvu que
