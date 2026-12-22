@@ -101,14 +101,20 @@ def is_permission_error(exc: ClientError) -> bool:
 
 
 PERMISSION_HINT = (
-    "Erreur 403 Forbidden : la clé d'API utilisée n'a pas le droit de créer/configurer "
-    "des buckets.\n"
-    "→ Console Scaleway : IAM → Clés d'API → ta clé → ajoute le jeu de permissions "
-    "« ObjectStorageFullAccess » (ou une policy avec s3:CreateBucket, s3:PutBucketWebsite, "
-    "s3:PutBucketPolicy).\n"
+    "Erreur 403 Forbidden : la clé d'API n'a pas le droit de créer/configurer des buckets.\n"
+    "Chez Scaleway IAM, les droits ne se mettent PAS sur la clé elle-même mais sur son\n"
+    "propriétaire (l'application IAM à laquelle la clé est rattachée), via une policy :\n"
+    "→ Console : IAM → API keys → ta clé (note l'application liée) → IAM → Applications →\n"
+    "  cette application → onglet Policies → attacher une policy « ObjectStorageFullAccess »\n"
+    "  scopée sur le projet (ou IAM → Policies → Create policy → principal = l'application,\n"
+    "  règle : permission set ObjectStorageFullAccess, scope = le projet).\n"
+    "  La propagation peut prendre ~1 minute.\n"
+    "→ CLI :  scw iam api-key get \"$SCW_ACCESS_KEY\"   # application_id + project par défaut\n"
+    "          scw iam policy create name=os-full application-id=<APP_ID> \\\n"
+    "              rules.0.permission-set-names.0=ObjectStorageFullAccess \\\n"
+    "              rules.0.project-ids.0=<PROJECT_ID>\n"
     "→ Alternative sans changer les droits : crée le bucket à la main dans la console "
-    "(Object Storage), puis relance avec --bucket <nom-du-bucket> — le script verra "
-    "qu'il t'appartient (HeadBucket OK) et n'appliquera que website + policy."
+    "(Object Storage), puis relance avec --bucket <nom-du-bucket>."
 )
 
 

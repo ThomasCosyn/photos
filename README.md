@@ -83,11 +83,26 @@ python deploy/setup_bucket.py --region fr-par \
     --access-key "$SCW_ACCESS_KEY" --secret-key "$SCW_SECRET_KEY"
 ```
 
-⚠️ La clé d'API doit avoir le jeu de permissions **ObjectStorageFullAccess**
-(IAM → Clés d'API → ta clé), sinon `CreateBucket` échoue en `403 Forbidden`.
-Alternative : crée le bucket à la main dans la console (Object Storage), puis
-relance avec `--bucket <nom-du-bucket>` — le script ne fera alors que website
-+ policy.
+⚠️ La clé d'API doit avoir le jeu de permissions **ObjectStorageFullAccess**,
+sinon `CreateBucket` échoue en `403 Forbidden`. **Chez Scaleway IAM, les droits
+ne se mettent pas sur la clé elle-même mais sur son propriétaire** (l'application
+IAM à laquelle la clé est rattachée), via une policy scopée sur le projet :
+
+- **Console** : IAM → API keys → ta clé (note l'application liée) → IAM →
+  Applications → cette application → onglet **Policies** → attacher une policy
+  avec le permission set **ObjectStorageFullAccess** sur le projet (ou IAM →
+  Policies → Create policy → principal = l'application, règle : ObjectStorageFullAccess,
+  scope = le projet). Propagation : jusqu'à ~1 minute.
+- **CLI** :
+  ```bash
+  scw iam api-key get "$SCW_ACCESS_KEY"     # application_id + default_project_id
+  scw iam policy create name=os-full application-id=<APP_ID> \
+      rules.0.permission-set-names.0=ObjectStorageFullAccess \
+      rules.0.project-ids.0=<PROJECT_ID>
+  ```
+- **Alternative sans changer les droits** : crée le bucket à la main dans la
+  console (Object Storage), puis relance avec `--bucket <nom-du-bucket>` — le
+  script ne fera alors que website + policy.
 
 Les noms de bucket S3 sont **globalement uniques** : créer « photos-site »
 échoue avec `BucketNameAlreadyExists` si un autre compte l'a déjà pris. Le
