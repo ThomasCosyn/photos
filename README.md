@@ -261,6 +261,24 @@ Vérification : `scw config get default-organization-id` (ou `scw init` en
 interactif). Alternative sans toucher au fichier de config du snap :
 `scw config set default-organization-id=<ORG_ID> default-project-id=<PROJET_ID>`.
 
+⚠️ Si `scw function ...` répond **« Not authorized »** : la clé d'API n'a pour
+l'instant que le permission set `ObjectStorageFullAccess` (créé à l'étape 1 pour
+le bucket). L'API Serverless Functions exige son propre permission set —
+attache **`FunctionsFullAccess`** à la même application IAM, scopé sur le projet
+(les policies s'additionnent, pas besoin de modifier l'existante) :
+
+```bash
+scw iam api-key get "$SCW_ACCESS_KEY"     # application_id + default_project_id
+scw iam policy create name=photos-functions application-id=<APP_ID> \
+    rules.0.permission-set-names.0=FunctionsFullAccess \
+    rules.0.project-ids.0=<PROJECT_ID>
+```
+
+Console : IAM → Applications → ton application → Policies → attacher une
+policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
+`SCW_DEFAULT_PROJECT_ID` = le même projet que celui couvert par la policy
+(sinon « Not authorized » aussi). Propagation : jusqu'à ~1 minute.
+
 #### Déploiement
 
 ```bash
