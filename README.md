@@ -139,6 +139,17 @@ directement sur la fonction dans la console Scaleway :
 | `NC_URL` | `https://cloud.example.org/remote.php/dav/files/<user>` |
 | `NC_USER` | ton utilisateur Nextcloud |
 | `NC_TOKEN` | mot de passe d'application Nextcloud (Réglages → Sécurité → Nom de l'appareil) |
+
+**Quel compte Nextcloud utiliser ?** Ton **compte principal** suffit : Nextcloud n'a pas
+de « comptes d'application » comme Scaleway IAM — l'équivalent est le **mot de passe
+d'application** (Réglages → Sécurité → Nom de l'appareil), généré pour ce client
+« photos-site » et révocable indépendamment, sans exposer ton mot de passe principal
+(il ne permet pas de se connecter à l'interface web, seulement WebDAV/OCS).
+Option avancée si tu veux limiter strictement à `Photos` : crée un utilisateur dédié
+(ex. `photos-site`), partage-lui le dossier `Photos` en **lecture seule**, et mets
+`NC_USER=photos-site` — le builder n'aura alors accès qu'à ce dossier partagé.
+En mode `feed`, un lien public lecture seule est créé sur `Photos` ; son token reste
+uniquement dans le manifeste chiffré.
 | `SITE_PASSWORD` | mot de passe de la galerie |
 | `S3_BUCKET` | nom exact du bucket imprimé par `setup_bucket.py` (ex. `photos-site-a1b2c3d4`) |
 | `S3_REGION` | `fr-par` (défaut) |
