@@ -297,8 +297,12 @@ policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
 # 2. Namespace, puis FONCTION (c'est là que va le handler), puis upload du zip
 scw function namespace create name=photos region=fr-par
 # ⚠ le namespace démarre "pending" : attendre "ready" avant la suite
-#    (quelques secondes à ~2 min) : scw function namespace list region=fr-par
-# si « Namespace was not found » : vérifier ID + statut + projet du namespace
+# ⚠ namespace list affiche DEUX UUID : « ID » = le namespace (celui qu'il faut),
+#    « REGISTRY NAMESPACE ID » = le registre Docker privé (inutile ici)
+scw function namespace list region=fr-par -o json \
+    | jq -r '.namespaces[] | "\(.id)\t\(.name)\t\(.status)"'   # NS_ID = 1re colonne
+# si « Namespace was not found » : c'est souvent qu'on a pris la colonne
+# REGISTRY NAMESPACE ID ; vérifier aussi Status=ready et le ProjectID :
 scw function namespace get namespace-id=<NS_ID> region=fr-par   # Status, ProjectID
 # recréer proprement dans le bon projet si besoin (note bien l'ID affiché) :
 #   scw function namespace create name=photos region=fr-par project-id=$SCW_DEFAULT_PROJECT_ID
