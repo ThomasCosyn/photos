@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(levelname)s - %(message)s",
     )
+    for nom in ("botocore", "urllib3", "boto3"):  # -v lisible sans le bruit des SDK
+        logging.getLogger(nom).setLevel(logging.WARNING)
 
     env_file = choisir_fichier_env(args.env_file)
     valeurs_fichier = parse_env_file(env_file)

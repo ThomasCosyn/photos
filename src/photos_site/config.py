@@ -120,6 +120,13 @@ def load_config(
     manquants = [c for c in requis if not env.get(c)]
     if manquants:
         raise ConfigError(f"Variable(s) d'environnement manquante(s) : {', '.join(manquants)}")
+    for cle in requis:
+        valeur = env[cle]
+        if "<" in valeur and ">" in valeur:
+            raise ConfigError(
+                f"{cle} contient encore un placeholder du README ({valeur!r}) — "
+                "remplace les exemples <...> par tes vraies valeurs."
+            )
 
     region = env.get("S3_REGION", "fr-par")
     bucket = env["S3_BUCKET"]

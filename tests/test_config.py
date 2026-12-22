@@ -25,6 +25,11 @@ def test_config_manquante():
         load_config(env)
 
 
+def test_config_placeholder_non_remplace():
+    with pytest.raises(ConfigError, match="placeholder"):
+        load_config(make_env(NC_URL="https://<ton-cloud>/remote.php/dav/files/<user>"))
+
+
 def test_config_mode_invalide():
     with pytest.raises(ConfigError, match="MODE"):
         load_config(make_env(MODE="nimportequoi"))
