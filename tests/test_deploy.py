@@ -28,7 +28,9 @@ def test_policy_file_json_valide_format_scaleway():
     # Le builder doit être explicitement autorisé (piège Scaleway : avec une bucket
     # policy, tout principal doit y figurer, sinon AccessDenied)
     assert builder["Principal"] == {"SCW": "__PRINCIPAL__"}
-    assert "s3:PutObject" in builder["Action"] and "s3:DeleteObject" in builder["Action"]
+    # s3:* (les actions de config bucket type s3:PutBucketWebsite sont invalides
+    # dans une bucket policy Scaleway → MalformedPolicy invalid action)
+    assert builder["Action"] == "s3:*"
     assert builder["Resource"] == ["__BUCKET__", "__BUCKET__/*"]
 
 
