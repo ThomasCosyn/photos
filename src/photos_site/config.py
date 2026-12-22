@@ -167,7 +167,8 @@ def load_config(
         site_title=env.get("SITE_TITLE", "Photos"),
         site_intro=env.get("SITE_INTRO", ""),
         site_base_url=(
-            env.get("SITE_BASE_URL") or f"https://{bucket}.s3-website.{region}.scw.cloud"
+            env.get("SITE_BASE_URL")
+            or (f"https://{bucket}" if "." in bucket else f"https://{bucket}.s3-website.{region}.scw.cloud")
         ).rstrip("/"),
         site_dir=Path(site_dir or env.get("SITE_DIR") or DEFAULT_SITE_DIR),
         tz=env.get("TZ", "Europe/Paris"),

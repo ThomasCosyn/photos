@@ -150,26 +150,34 @@ l'URL dans `SITE_BASE_URL` si elle diffère de la valeur dérivée.
 
 ### 1 bis. Nom de domaine perso (Cloudflare) — ex. photos.goossaertcosyn.fr
 
-Oui, ça se fait dans Cloudflare (DNS de ta zone `goossaertcosyn.fr`) :
+**Oui : pour un domaine perso, le bucket doit s'appeler comme le domaine.**
+C'est la méthode CNAME documentée par Scaleway : l'endpoint website route selon
+le header `Host`, donc `photos.goossaertcosyn.fr` → bucket nommé
+`photos.goossaertcosyn.fr`. **Un site = un bucket = un domaine** (plusieurs
+sites → un bucket par domaine, chacun avec son propre build : `S3_BUCKET` +
+`SITE_BASE_URL=https://<domaine>` dans les env vars de sa fonction/cron).
+
+```bash
+# le bucket s'appelle comme le domaine ; SITE_BASE_URL devient https://<domaine> tout seul
+python3 deploy/setup_bucket.py --domain photos.goossaertcosyn.fr --region fr-par \
+    --access-key "$SCW_ACCESS_KEY" --secret-key "$SCW_SECRET_KEY" \
+    --principal application_id:<UUID>
+```
+
+Puis dans Cloudflare (DNS de ta zone `goossaertcosyn.fr`) :
 
 1. **DNS → Add record** : type `CNAME`, name `photos`, target
-   `photos-site-610ad9ef.s3-website.fr-par.scw.cloud` (l'endpoint **website** du
-   bucket), **Proxy status = Proxied (nuage orange)** — jamais « DNS only » :
-   en direct (gris), Scaleway ne fournit pas de certificat SSL pour ton domaine
-   (voir la doc Scaleway « Customizing URLs with CNAME » : « SSL is not available
-   when connecting to a bucket this way »).
-2. **SSL/TLS** : mode « Full » (ou « Full (strict) »), et **Universal SSL** activé
-   (Edge Certificates) → Cloudflare te délivre un certificat pour
-   `photos.goossaertcosyn.fr`.
-3. Teste `https://photos.goossaertcosyn.fr` (la page doit répondre comme l'URL
-   scw.cloud). Si un jour tu vois des 404/erreurs d'origin, repasse temporairement
-   en « DNS only » pour valider que le CNAME pointe bien, puis remets orange.
+   `photos.goossaertcosyn.fr` (le nom du bucket = l'endpoint website implicite),
+   **Proxy status = Proxied (nuage orange)** — jamais « DNS only » : en direct
+   (gris), Scaleway ne fournit pas de certificat SSL pour ton domaine (doc
+   Scaleway « Customizing URLs with CNAME » : « SSL is not available when
+   connecting to a bucket this way »).
+2. **SSL/TLS** : mode « Full » (ou « Full (strict) »), **Universal SSL** activé
+   → Cloudflare émet le certificat pour `photos.goossaertcosyn.fr`.
+3. Teste `https://photos.goossaertcosyn.fr`.
 
-Optionnel : pour que les images soient aussi servies via ton domaine, mets
-`SITE_BASE_URL=https://photos.goossaertcosyn.fr` dans les env vars (la CSP
-`img-src https:` l'autorise) et re-build. Sinon, les images continuent de charger
-depuis `…s3-website.fr-par.scw.cloud` (ça marche très bien, les URLs sont en
-cross-origin `<img>`).
+Sans domaine perso, le nom hashé `photos-site-<hash8>` suffit (voir étape 1) et
+l'URL est `https://<bucket>.s3-website.fr-par.scw.cloud`.
 
 ### 2. Variables d'environnement de la fonction
 

@@ -49,6 +49,13 @@ def test_normalize_bucket_name():
     )
 
 
+def test_config_bucket_nomme_comme_le_domaine():
+    # bucket = domaine perso → SITE_BASE_URL par défaut = https://<domaine>
+    cfg = load_config(make_env(S3_BUCKET="photos.goossaertcosyn.fr"))
+    assert cfg.s3_bucket == "photos.goossaertcosyn.fr"
+    assert cfg.site_base_url == "https://photos.goossaertcosyn.fr"
+
+
 def test_config_bucket_en_url():
     cfg = load_config(make_env(S3_BUCKET="https://photos-site-610ad9ef.s3-website.fr-par.scw.cloud"))
     assert cfg.s3_bucket == "photos-site-610ad9ef"

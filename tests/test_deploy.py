@@ -50,6 +50,16 @@ def test_principal_from_info():
     assert module.principal_from_info({}) is None
 
 
+def test_bucket_from_domain():
+    module = _load_setup_bucket()
+    assert module.bucket_from_domain("photos.goossaertcosyn.fr") == "photos.goossaertcosyn.fr"
+    assert module.bucket_from_domain("Photos.Example.FR.") == "photos.example.fr"
+    with pytest.raises(ValueError, match="--domain invalide"):
+        module.bucket_from_domain("pas un domaine")
+    with pytest.raises(ValueError, match="--domain invalide"):
+        module.bucket_from_domain("sanspoint")
+
+
 def test_normalize_principal(monkeypatch):
     module = _load_setup_bucket()
     # préfixe explicite : tel quel

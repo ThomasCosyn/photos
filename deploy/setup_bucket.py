@@ -46,6 +46,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -148,6 +149,19 @@ def derive_bucket_name(base: str, project_id: str, salt: str = "") -> str:
     return f"{base}-{hash8('bucket', project_id, base, salt)}"
 
 
+def bucket_from_domain(domain: str) -> str:
+    """Nom de bucket pour un domaine perso : le domaine lui-même.
+
+    Méthode CNAME documentée par Scaleway : l'endpoint website route selon le
+    header Host, donc le bucket doit s'appeler comme le domaine
+    (ex. « photos.goossaertcosyn.fr »). Un site = un bucket = un domaine.
+    """
+    b = domain.strip().lower().rstrip(".")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", b) or "." not in b:
+        raise ValueError(f"--domain invalide : {domain!r} (attendu ex. photos.example.fr)")
+    return b
+
+
 def is_permission_error(exc: ClientError) -> bool:
     """Vrai si l'erreur vient d'un manque de droits IAM (403 Forbidden/AccessDenied)."""
     code = exc.response.get("Error", {}).get("Code", "")
@@ -226,6 +240,8 @@ def ensure_bucket(client, *, region: str, bucket_base: str, project_id: str,
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bucket", help="nom explicite (défaut: <base>-<hash8> dérivé)")
+    parser.add_argument("--domain", help="domaine perso (ex. photos.example.fr) : le bucket "
+                        "s'appelle comme le domaine et SITE_BASE_URL devient https://<domaine>")
     parser.add_argument("--bucket-base", default="photos-site", help="base du nom dérivé")
     parser.add_argument("--region", default="fr-par")
     parser.add_argument("--endpoint", default=None, help="défaut: https://s3.<region>.scw.cloud")
@@ -246,6 +262,12 @@ def main() -> int:
     )
 
     info = api_key_info(args.access_key, args.secret_key)
+    if args.bucket:
+        bucket_explicite = args.bucket
+    elif args.domain:
+        bucket_explicite = bucket_from_domain(args.domain)
+    else:
+        bucket_explicite = None
     pid = project_id_from_info(info, args.access_key)
     principal = args.principal or principal_from_info(info)
     if principal and ":" not in principal:
@@ -268,7 +290,7 @@ def main() -> int:
             region=args.region,
             bucket_base=args.bucket_base,
             project_id=pid,
-            explicit=args.bucket,
+            explicit=bucket_explicite,
         )
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code", "")
@@ -319,8 +341,14 @@ def main() -> int:
         print(f"AVERTISSEMENT PutBucketWebsite : {exc} (active-le dans la console si besoin)",
               file=sys.stderr)
 
-    print(f"\nURL du site : https://{bucket}.s3-website.{args.region}.scw.cloud")
+    if args.domain:
+        print(f"\nURL du site (domaine perso) : https://{bucket}")
+        print(f"→ CNAME chez Cloudflare : <sous-domaine> → {bucket} (proxied, SSL Full)")
+    else:
+        print(f"\nURL du site : https://{bucket}.s3-website.{args.region}.scw.cloud")
     print(f"→ Renseigne S3_BUCKET={bucket} dans les variables d'environnement de la fonction.")
+    if args.domain:
+        print(f"→ SITE_BASE_URL=https://{bucket} (défaut auto si le bucket contient un point)")
     return 0
 
 
