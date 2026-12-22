@@ -50,6 +50,28 @@ def test_principal_from_info():
     assert module.principal_from_info({}) is None
 
 
+def test_update_env_file(tmp_path):
+    module = _load_setup_bucket()
+    f = tmp_path / "photos-site.env"
+    f.write_text(
+        "# config\nNC_URL=https://cloud.example.org/x\nS3_BUCKET=photos-site-610ad9ef\n"
+        "SITE_PASSWORD=secret\n",
+        encoding="utf-8",
+    )
+    assert module.update_env_file(f, "photos.goossaertcosyn.fr", "https://photos.goossaertcosyn.fr")
+    contenu = f.read_text(encoding="utf-8")
+    assert "S3_BUCKET=photos.goossaertcosyn.fr" in contenu
+    assert "SITE_BASE_URL=https://photos.goossaertcosyn.fr" in contenu
+    assert "NC_URL=https://cloud.example.org/x" in contenu  # le reste est préservé
+    assert "# config" in contenu
+    assert "SITE_PASSWORD=secret" in contenu
+    assert oct(f.stat().st_mode)[-3:] == "600"
+    # idempotent
+    assert not module.update_env_file(f, "photos.goossaertcosyn.fr", "https://photos.goossaertcosyn.fr")
+    # fichier absent : ne crée rien
+    assert not module.update_env_file(tmp_path / "absent.env", "b", None)
+
+
 def test_bucket_from_domain():
     module = _load_setup_bucket()
     assert module.bucket_from_domain("photos.goossaertcosyn.fr") == "photos.goossaertcosyn.fr"

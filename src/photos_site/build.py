@@ -158,6 +158,7 @@ def run_build(
     )
     jour = _today(cfg, today)
     genere_le = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    log.info("Bucket cible : %s — site servi sur : %s", cfg.s3_bucket, cfg.site_base_url)
 
     debut_build = time.monotonic()
     log.info("Phase 1/3 : index des images sous %s…", cfg.photos_dir)

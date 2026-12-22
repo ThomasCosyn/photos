@@ -149,6 +149,39 @@ def derive_bucket_name(base: str, project_id: str, salt: str = "") -> str:
     return f"{base}-{hash8('bucket', project_id, base, salt)}"
 
 
+DEFAULT_ENV_FILE = Path.home() / ".config" / "photos-site.env"
+
+
+def update_env_file(chemin: Path, bucket: str, site_base_url: str | None) -> bool:
+    """Met à jour S3_BUCKET (et SITE_BASE_URL si fourni) dans le fichier env existant.
+
+    Retourne True si le fichier a été modifié. Ne crée jamais le fichier.
+    """
+    if not chemin.is_file():
+        return False
+    original = chemin.read_text(encoding="utf-8")
+    modifie = {"S3_BUCKET": f"S3_BUCKET={bucket}"}
+    if site_base_url:
+        modifie["SITE_BASE_URL"] = f"SITE_BASE_URL={site_base_url}"
+    nouvelles = []
+    for ligne in original.splitlines():
+        cle = ligne.split("=", 1)[0].strip()
+        if cle in modifie:
+            nouvelles.append(modifie.pop(cle))
+        else:
+            nouvelles.append(ligne)
+    nouvelles.extend(modifie.values())  # clés absentes : ajoutées en fin
+    contenu = "\n".join(nouvelles) + "\n"
+    if contenu == original:
+        return False
+    chemin.write_text(contenu, encoding="utf-8")
+    try:
+        chemin.chmod(0o600)
+    except OSError:
+        pass
+    return True
+
+
 def bucket_from_domain(domain: str) -> str:
     """Nom de bucket pour un domaine perso : le domaine lui-même.
 
@@ -250,6 +283,9 @@ def main() -> int:
     parser.add_argument("--principal", help="principal IAM dans la bucket policy : user_id:<ID>, "
                         "application_id:<ID> ou UUID nu (résolu via l'API IAM) ; défaut: détecté "
                         "depuis la clé d'API")
+    parser.add_argument("--env-file", type=Path, default=None,
+                        help=f"fichier env à mettre à jour avec S3_BUCKET/SITE_BASE_URL "
+                        f"(défaut: {DEFAULT_ENV_FILE} si présent)")
     args = parser.parse_args()
 
     endpoint = args.endpoint or f"https://s3.{args.region}.scw.cloud"
@@ -347,8 +383,15 @@ def main() -> int:
     else:
         print(f"\nURL du site : https://{bucket}.s3-website.{args.region}.scw.cloud")
     print(f"→ Renseigne S3_BUCKET={bucket} dans les variables d'environnement de la fonction.")
-    if args.domain:
-        print(f"→ SITE_BASE_URL=https://{bucket} (défaut auto si le bucket contient un point)")
+    env_file = args.env_file or DEFAULT_ENV_FILE
+    site_base = f"https://{bucket}" if args.domain else None
+    if update_env_file(env_file, bucket, site_base):
+        extra = f" + SITE_BASE_URL={site_base}" if site_base else ""
+        print(f"→ Fichier env mis à jour : {env_file} (S3_BUCKET={bucket}{extra})")
+    elif env_file.is_file():
+        print(f"→ {env_file} déjà à jour (S3_BUCKET={bucket})")
+    else:
+        print(f"→ Crée {env_file} avec S3_BUCKET={bucket}")
     return 0
 
 

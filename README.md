@@ -162,7 +162,12 @@ sites → un bucket par domaine, chacun avec son propre build : `S3_BUCKET` +
 python3 deploy/setup_bucket.py --domain photos.goossaertcosyn.fr --region fr-par \
     --access-key "$SCW_ACCESS_KEY" --secret-key "$SCW_SECRET_KEY" \
     --principal application_id:<UUID>
+# → met aussi à jour S3_BUCKET=... et SITE_BASE_URL=... dans ~/.config/photos-site.env
+#   (pour ne pas builder dans le mauvais bucket ; --env-file pour un autre chemin)
 ```
+
+Le builder affiche toujours sa cible au démarrage :
+`INFO - Bucket cible : photos.goossaertcosyn.fr — site servi sur : https://photos.goossaertcosyn.fr`.
 
 Puis dans Cloudflare (DNS de ta zone `goossaertcosyn.fr`) :
 
