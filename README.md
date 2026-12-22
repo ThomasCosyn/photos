@@ -345,9 +345,14 @@ scw function cron create region=fr-par name=quotidien \
 scw function cron list region=fr-par             # vérifier
 ```
 
-- Les crons Scaleway sont en **UTC** : `0 4 * * *` = 4 h UTC = 5 h (été) / 6 h (hiver)
-  à Paris. Le tirage des 12 photos est seedé sur la date à Paris (`TZ=Europe/Paris`),
-  donc elles suivent bien le jour local.
+- Les crons Scaleway sont en **UTC** uniquement (pas de fuseau horaire) :
+  `0 4 * * *` = 4 h UTC = 5 h (été) / 6 h (hiver) à Paris. Pour un build à
+  **minuit heure de Paris** : `0 22 * * *` en hiver, `0 23 * * *` en été
+  (à changer aux changements d'heure). Le tirage des 12 photos est seedé sur la
+  date à Paris (`TZ=Europe/Paris`), donc elles suivent bien le jour local.
+- ⚠ la fonction déployée **ne tourne pas toute seule** : sans trigger cron elle
+  ne s'exécute jamais. Ordre : (1) env vars dans la console, (2) test manuel
+  (bouton « Test » → logs = résumé JSON), (3) créer le cron.
 - Alternative console pour le cron : Functions → ta fonction → Triggers →
   « Create trigger » → type **CRON** → schedule `0 4 * * *` (UTC) → args `{}`.
 - `args` est passé en JSON au handler : `{}` = build réel, et
