@@ -190,7 +190,63 @@ Test manuel avant le cron : déclenche la fonction une fois (bouton « Test » o
 > depuis n'importe quel cron (GitHub Actions `schedule`, cron local…), pourvu que
 > les variables d'environnement soient renseignées.
 
-### 3 bis. Performance avec beaucoup de photos (100 Go, dizaines de milliers de fichiers)
+### 3 bis. Alternative : cron directement sur la VM Nextcloud (colocation)
+
+Puisque ta VM Nextcloud tourne déjà 24/7 (et est même chez Scaleway, comme le
+bucket), tu peux faire tourner le build **sur la VM** : le listing WebDAV et les
+téléchargements passent alors en **localhost** au lieu du WAN — c'est l'option
+la plus rapide. Le builder reste **strictement lecture seule** côté Nextcloud
+(mot de passe d'application, PROPFIND/GET uniquement) et n'écrit que vers le
+bucket S3.
+
+Secrets sur la VM : un seul fichier, root-only (`chmod 600`), ex.
+`/home/thomas/.config/photos-site.env` (déjà supporté par le CLI). Utilise un
+**mot de passe d'application Nextcloud dédié** (révocable) et une **clé IAM
+Scaleway dédiée** avec uniquement `ObjectStorageFullAccess`.
+
+Unité systemd (exemple) :
+
+```ini
+# /etc/systemd/system/photos-site-build.service
+[Unit]
+Description=Build quotidien du site photos
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=thomas
+WorkingDirectory=/home/thomas/Projets/photos
+EnvironmentFile=/home/thomas/.config/photos-site.env   # chmod 600
+ExecStart=/home/thomas/Projets/photos/.venv/bin/photos-site-build
+```
+
+```ini
+# /etc/systemd/system/photos-site-build.timer
+[Unit]
+Description=Build photos-site chaque jour à 6 h (heure de Paris)
+
+[Timer]
+OnCalendar=*-*-* 06:00:00 Europe/Paris
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now photos-site-build.timer
+journalctl -u photos-site-build.service -f    # logs de progression (phase 1/3, etc.)
+```
+
+Séparation des concerns : la colocation couple le « batch » au serveur de
+stockage, mais c'est défendable ici — le job est read-only sur Nextcloud, le site
+servi reste 100 % statique dans le bucket, et la VM est de toute façon déjà
+payée. L'autre option (fonction cron Scaleway, section 3) garde le compute
+séparé au prix d'une latence WAN ; comme ta VM est aussi sur Scaleway (fr-par),
+l'écart est faible. Choisis selon ce que tu préfères opérer.
+
+### 3 ter. Performance avec beaucoup de photos (100 Go, dizaines de milliers de fichiers)
 
 Le temps de listing dépend du **nombre de dossiers/fichiers**, pas des Go. Le
 listing WebDAV est fait **en parallèle** (8 dossiers à la fois, PROPFIND
