@@ -298,6 +298,10 @@ policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
 scw function namespace create name=photos region=fr-par
 # ⚠ le namespace démarre "pending" : attendre "ready" avant la suite
 #    (quelques secondes à ~2 min) : scw function namespace list region=fr-par
+# si « Namespace was not found » : vérifier ID + statut + projet du namespace
+scw function namespace get namespace-id=<NS_ID> region=fr-par   # Status, ProjectID
+# recréer proprement dans le bon projet si besoin (note bien l'ID affiché) :
+#   scw function namespace create name=photos region=fr-par project-id=$SCW_DEFAULT_PROJECT_ID
 scw function function create name=photos-site-build namespace-id=<NS_ID> region=fr-par \
     runtime=python312 handler=photos_site.handler:handler \
     privacy=private timeout=600s memory-limit=512
