@@ -296,6 +296,8 @@ policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
 
 # 2. Namespace puis fonction (note les IDs affichés)
 scw function namespace create name=photos region=fr-par
+# ⚠ le namespace démarre "pending" : attendre "ready" avant le deploy
+#    (quelques secondes à ~2 min) : scw function namespace list region=fr-par
 scw function deploy name=photos-site-build region=fr-par \
     namespace-id=<NS_ID> runtime=python312 handler=photos_site.handler:handler \
     zip-file=deploy/photos-site-function.zip
