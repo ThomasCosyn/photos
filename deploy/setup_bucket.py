@@ -79,20 +79,26 @@ def api_key_info(access_key: str, secret_key: str) -> dict:
     """Infos IAM de la clé d'API (project_id, user_id, application_id).
 
     L'API Scaleway exige le header `X-Auth-Token` (secret key) sur **chaque**
-    requête, y compris ce GET.
+    requête, y compris ce GET — et les clés d'API sont soumises aux permissions
+    IAM : une clé purement ObjectStorage (sans IAMReadOnly) recevra un 403 ici.
     """
     try:
+        from urllib.parse import quote
+
         import requests
 
         reponse = requests.get(
-            f"{IAM_API_KEYS}/{access_key}",
+            f"{IAM_API_KEYS}/{quote(access_key, safe='@')}",
             headers={"X-Auth-Token": secret_key},
             timeout=10,
         )
         if reponse.status_code == 200:
             return reponse.json()
-    except Exception:
-        pass
+        print(f"[debug] GET api-keys → HTTP {reponse.status_code} "
+              "(403 = la clé n'a pas de droit de lecture IAM, c'est normal en least-privilege)",
+              file=sys.stderr)
+    except Exception as exc:
+        print(f"[debug] GET api-keys a échoué : {exc}", file=sys.stderr)
     return {}
 
 
@@ -246,10 +252,13 @@ def main() -> int:
         principal = normalize_principal(principal, args.secret_key)
     if not principal:
         print(
-            "Impossible de détecter le principal IAM de la clé (user_id/application_id).\n"
-            "Pour le voir : scw iam api-key get \"$SCW_ACCESS_KEY\" (user_id / application_id)\n"
-            "ou console : IAM → API keys → ta clé → application/utilisateur lié.\n"
-            "Puis passe : --principal user_id:<ID>  (ou application_id:<ID>).",
+            "Impossible de détecter automatiquement le principal IAM de la clé.\n"
+            "(La détection auto exige un droit IAMReadOnly sur la clé ; avec une clé\n"
+            " purement ObjectStorage, c'est normal que ça échoue — passe --principal.)\n"
+            "Pour trouver l'ID : scw iam api-key get \"$SCW_ACCESS_KEY\"  (user_id / app_id)\n"
+            "ou console : IAM → API keys → ta clé → clique sur l'application/utilisateur lié\n"
+            "(l'UUID est dans l'URL de sa page).\n"
+            "Puis passe : --principal user_id:<UUID>  (ou application_id:<UUID>).",
             file=sys.stderr,
         )
         return 1
