@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Construit deploy/photos-site-function.zip : le code déployable sur une
-# Scaleway Serverless Function (runtime Python, handler photos_site.handler.handler
-# — format module.fonction avec un point ; le zip contient photos_site/handler.py).
+# Scaleway Serverless Function (runtime Python). Handler attendu :
+#   photos_site/handler.handler
+# (format Scaleway Python : chemin du fichier .py avec des /, sans extension,
+#  puis "." puis le nom de la fonction — le zip contient photos_site/handler.py
+#  avec def handler(...)).
 #
 # Le zip contient le package photos_site + ses dépendances + le dossier site/.
 set -euo pipefail

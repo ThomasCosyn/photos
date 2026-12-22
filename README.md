@@ -307,7 +307,7 @@ scw function namespace get namespace-id=<NS_ID> region=fr-par   # Status, Projec
 # recréer proprement dans le bon projet si besoin (note bien l'ID affiché) :
 #   scw function namespace create name=photos region=fr-par project-id=$SCW_DEFAULT_PROJECT_ID
 scw function function create name=photos-site-build namespace-id=<NS_ID> region=fr-par \
-    runtime=python312 handler=photos_site.handler.handler \
+    runtime=python312 handler=photos_site/handler.handler \
     privacy=private timeout=600s memory-limit=512
 # `scw function deploy` n'accepte PAS handler= (args: namespace-id, name, runtime,
 # zip-file, region) : il récupère la fonction et upload le zip dessus
@@ -315,9 +315,10 @@ scw function deploy name=photos-site-build namespace-id=<NS_ID> region=fr-par \
     runtime=python312 zip-file=deploy/photos-site-function.zip
 scw function function list region=fr-par        # note <FUNCTION_ID>
 # si la fonction existait déjà sans le bon handler :
-#   scw function function update <FUNCTION_ID> region=fr-par handler=photos_site.handler.handler
-# (format Scaleway : module.fonction avec un POINT, ex. handler.handle —
-#  le zip contient photos_site/handler.py avec la fonction handler)
+#   scw function function update <FUNCTION_ID> region=fr-par handler=photos_site/handler.handler
+# ⚠ format Scaleway pour Python : CHEMIN du fichier .py (séparateurs /, sans .py)
+#    + "." + nom de la fonction — ex. src/handler.handle. Ici le zip contient
+#    photos_site/handler.py avec def handler(...) → handler = photos_site/handler.handler
 ```
 
 - `privacy=private` : **important** — par défaut une fonction est `public` et
