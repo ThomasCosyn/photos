@@ -101,7 +101,8 @@
   function afficher(manifest, key) {
     etat.manifest = manifest;
     if (manifest.title) { titre.textContent = manifest.title; document.title = manifest.title; }
-    if (manifest.intro) intro.textContent = manifest.intro;
+    if (manifest.intro) { intro.textContent = manifest.intro; intro.hidden = false; }
+    else { intro.hidden = true; }
     verrou.hidden = true;
     galerie.hidden = false;
     if (key) {
@@ -189,6 +190,11 @@
         champ.select();
       });
   });
+
+  // PWA : enregistre le service worker (hors-ligne + installable).
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function () { /* non bloquant */ });
+  }
 
   // Reconnexion automatique si une clé est déjà en cache (session ou appareil).
   var cleEnCache = null;

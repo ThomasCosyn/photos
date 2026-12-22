@@ -50,6 +50,19 @@ En mode `daily`, les 12 photos sont simplement toutes rendues tout de suite.
 via le lien public (c'est le but), alors qu'en mode `daily` seules les 12 du jour
 sont copiées dans le bucket. Choisis selon ce que tu veux partager.
 
+## Look & PWA
+
+- Page minimaliste : titre « Photos », aucun texte d'intro (les seuls textes
+  restants sont les libellés « Juillet 2024 » des photos et le formulaire de
+  déverrouillage), thème **pastel clair** (crème `#f6f1e7`, lavande `#c4b5fd`).
+  Surchargeables via `SITE_TITLE` / `SITE_INTRO`.
+- **PWA installable** : `manifest.webmanifest` + icônes (`icon.svg` statique,
+  `icon-192.png` / `icon-512.png` générées à chaque build avec Pillow — petit
+  appareil photo lavande) + `sw.js` (service worker : assets en cache-first,
+  `manifest.json` en network-first, images en clés UUID immutables). Le site est
+  donc installable sur mobile (icône sur l'écran d'accueil) et fonctionne
+  hors-ligne.
+
 ## Sécurité (barrière simple, adaptée à l'hébergement 100 % statique)
 
 Un bucket S3 statique ne peut pas faire de basic-auth serveur. La barrière est donc :
@@ -134,6 +147,29 @@ Le script crée le bucket, active l'hébergement de site statique et applique
 URL du site : `https://<bucket>.s3-website.fr-par.scw.cloud` — mets le **nom exact
 du bucket** (avec son hash, ex. `photos-site-a1b2c3d4`) dans `S3_BUCKET`, et
 l'URL dans `SITE_BASE_URL` si elle diffère de la valeur dérivée.
+
+### 1 bis. Nom de domaine perso (Cloudflare) — ex. photos.goossaertcosyn.fr
+
+Oui, ça se fait dans Cloudflare (DNS de ta zone `goossaertcosyn.fr`) :
+
+1. **DNS → Add record** : type `CNAME`, name `photos`, target
+   `photos-site-610ad9ef.s3-website.fr-par.scw.cloud` (l'endpoint **website** du
+   bucket), **Proxy status = Proxied (nuage orange)** — jamais « DNS only » :
+   en direct (gris), Scaleway ne fournit pas de certificat SSL pour ton domaine
+   (voir la doc Scaleway « Customizing URLs with CNAME » : « SSL is not available
+   when connecting to a bucket this way »).
+2. **SSL/TLS** : mode « Full » (ou « Full (strict) »), et **Universal SSL** activé
+   (Edge Certificates) → Cloudflare te délivre un certificat pour
+   `photos.goossaertcosyn.fr`.
+3. Teste `https://photos.goossaertcosyn.fr` (la page doit répondre comme l'URL
+   scw.cloud). Si un jour tu vois des 404/erreurs d'origin, repasse temporairement
+   en « DNS only » pour valider que le CNAME pointe bien, puis remets orange.
+
+Optionnel : pour que les images soient aussi servies via ton domaine, mets
+`SITE_BASE_URL=https://photos.goossaertcosyn.fr` dans les env vars (la CSP
+`img-src https:` l'autorise) et re-build. Sinon, les images continuent de charger
+depuis `…s3-website.fr-par.scw.cloud` (ça marche très bien, les URLs sont en
+cross-origin `<img>`).
 
 ### 2. Variables d'environnement de la fonction
 

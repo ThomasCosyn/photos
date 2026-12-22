@@ -39,16 +39,21 @@ def test_daily_build_complet(fichiers):
     assert resume["total_images"] == 60
     assert resume["duration_s"] >= 0
 
-    # fichiers du site + manifeste publiés
-    for nom in ("index.html", "app.js", "style.css", "manifest.json"):
+    # fichiers du site + PWA + manifeste publiés
+    for nom in ("index.html", "app.js", "style.css", "manifest.webmanifest", "sw.js",
+                "icon.svg", "icon-192.png", "icon-512.png", "manifest.json"):
         assert nom in s3.objets
     assert s3.objets["manifest.json"]["cache_control"] == "no-cache"
     assert s3.objets["manifest.json"]["content_type"] == "application/json"
+    assert s3.objets["icon-192.png"]["data"][:8] == b"\x89PNG\r\n\x1a\n"
+    assert s3.objets["sw.js"]["cache_control"] == "no-cache"
 
     # manifeste déchiffrable avec le mot de passe, 12 entrées cohérentes
     manifest = decrypt_manifest(s3.objets["manifest.json"]["data"], "test-pw")
     assert manifest["mode"] == "daily"
     assert manifest["day"] == "2025-01-15"
+    assert manifest["title"] == "Photos"
+    assert manifest["intro"] == ""
     assert len(manifest["photos"]) == 12
     for p in manifest["photos"]:
         assert p["src"].startswith(f"{BASE_SITE}/p/20250115-")

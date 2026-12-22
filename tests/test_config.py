@@ -22,6 +22,8 @@ def test_config_defauts():
     assert cfg.site_base_url == "https://photos-site.s3-website.fr-par.scw.cloud"
     assert cfg.nc_public_url == "https://cloud.example.org"
     assert cfg.manifest_key == "manifest.json"
+    assert cfg.site_title == "Photos"
+    assert cfg.site_intro == ""
 
 
 def test_config_manquante():

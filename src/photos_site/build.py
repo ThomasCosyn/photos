@@ -41,7 +41,12 @@ SITE_FILES = [
     ("index.html", "text/html; charset=utf-8", "no-cache"),
     ("app.js", "text/javascript; charset=utf-8", "public, max-age=86400"),
     ("style.css", "text/css; charset=utf-8", "public, max-age=86400"),
+    ("manifest.webmanifest", "application/manifest+json", "public, max-age=86400"),
+    ("sw.js", "text/javascript; charset=utf-8", "no-cache"),  # le SW doit se mettre à jour
+    ("icon.svg", "image/svg+xml", "public, max-age=86400"),
 ]
+
+PWA_ICON_SIZES = (192, 512)  # icônes PNG générées à la volée (Pillow) pour le manifest
 
 MANIFEST_CONTENT_TYPE = "application/json"
 MANIFEST_CACHE_CONTROL = "no-cache"
@@ -114,6 +119,12 @@ def _upload_site_files(cfg: Config, s3: S3Store) -> list[str]:
             raise BuildError(f"Fichier du site introuvable : {source}")
         s3.put(nom, source.read_bytes(), content_type, cache_control)
         uploades.append(nom)
+    for taille in PWA_ICON_SIZES:  # icônes PWA générées (PNG)
+        from .pwa import make_icon_png
+
+        cle = f"icon-{taille}.png"
+        s3.put(cle, make_icon_png(taille), "image/png", "public, max-age=86400")
+        uploades.append(cle)
     return uploades
 
 
@@ -181,7 +192,7 @@ def run_build(
         s3.put(cfg.manifest_key, enveloppe, MANIFEST_CONTENT_TYPE, MANIFEST_CACHE_CONTROL)
         supprimes = _cleanup_old_prefixes(cfg, s3, jour, dry_run)
     else:
-        uploades = [nom for nom, _, _ in SITE_FILES]
+        uploades = [nom for nom, _, _ in SITE_FILES] + [f"icon-{t}.png" for t in PWA_ICON_SIZES]
         cles_images = []
         supprimes = []
 

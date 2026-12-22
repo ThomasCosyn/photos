@@ -47,12 +47,8 @@ class Config:
     mode: str = "daily"  # "daily" | "feed"
     daily_count: int = 12
     site_password: str = ""
-    site_title: str = "Mémoire vive"
-    site_intro: str = (
-        "Chaque jour, 12 photos aléatoires sont affichées. Ce ne sont pas forcément "
-        "de belles photos, mais simplement des moments de ma vie dont j'ai envie de "
-        "me souvenir et que je souhaite partager."
-    )
+    site_title: str = "Photos"
+    site_intro: str = ""
     site_base_url: str = ""  # endpoint website du bucket, ex. https://<bucket>.s3-website.fr-par.scw.cloud
     site_dir: Path = field(default=DEFAULT_SITE_DIR)
     tz: str = "Europe/Paris"
@@ -168,8 +164,8 @@ def load_config(
         mode=(mode or env.get("MODE", "daily")).strip().lower(),
         daily_count=count if count is not None else int(env.get("DAILY_COUNT", "12")),
         site_password=env["SITE_PASSWORD"],
-        site_title=env.get("SITE_TITLE", "Mémoire vive"),
-        site_intro=env.get("SITE_INTRO", Config.site_intro),
+        site_title=env.get("SITE_TITLE", "Photos"),
+        site_intro=env.get("SITE_INTRO", ""),
         site_base_url=(
             env.get("SITE_BASE_URL") or f"https://{bucket}.s3-website.{region}.scw.cloud"
         ).rstrip("/"),
