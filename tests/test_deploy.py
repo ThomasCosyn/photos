@@ -19,19 +19,50 @@ def _load_setup_bucket():
 
 def test_policy_file_json_valide_format_scaleway():
     policy = json.loads((DEPLOY / "bucket-policy.json").read_text(encoding="utf-8"))
-    statement = policy["Statement"][0]
-    assert statement["Action"] == "s3:GetObject"
-    assert statement["Principal"] == "*"
+    public, builder = policy["Statement"]
+    assert public["Action"] == "s3:GetObject"
+    assert public["Principal"] == "*"
     # Format Scaleway : chemin relatif au bucket, PAS un ARN arn:aws:s3:::...
-    assert statement["Resource"] == "__BUCKET__/*"
+    assert public["Resource"] == "__BUCKET__/*"
     assert "arn:" not in json.dumps(policy)
+    # Le builder doit être explicitement autorisé (piège Scaleway : avec une bucket
+    # policy, tout principal doit y figurer, sinon AccessDenied)
+    assert builder["Principal"] == {"SCW": "__PRINCIPAL__"}
+    assert "s3:PutObject" in builder["Action"] and "s3:DeleteObject" in builder["Action"]
+    assert builder["Resource"] == ["__BUCKET__", "__BUCKET__/*"]
 
 
 def test_render_policy_substitue_et_valide():
     module = _load_setup_bucket()
-    rendu = module.render_policy("photos-site")
+    rendu = module.render_policy("photos-site", "user_id:abc-123")
     doc = json.loads(rendu)
     assert doc["Statement"][0]["Resource"] == "photos-site/*"
+    assert doc["Statement"][1]["Principal"] == {"SCW": "user_id:abc-123"}
+    assert "__" not in rendu
+
+
+def test_bearer_principal(monkeypatch):
+    module = _load_setup_bucket()
+
+    class R:
+        status_code = 200
+
+        def __init__(self, data):
+            self._data = data
+
+        def json(self):
+            return self._data
+
+    monkeypatch.setattr(
+        "requests.get", lambda *a, **k: R({"user_id": "u-1", "application_id": None})
+    )
+    assert module.bearer_principal("SCWxxx") == "user_id:u-1"
+    monkeypatch.setattr(
+        "requests.get", lambda *a, **k: R({"user_id": None, "application_id": "app-9"})
+    )
+    assert module.bearer_principal("SCWxxx") == "application_id:app-9"
+    monkeypatch.setattr("requests.get", lambda *a, **k: (_ for _ in ()).throw(OSError()))
+    assert module.bearer_principal("SCWxxx") is None
 
 
 def test_hash8_deterministe_et_court():

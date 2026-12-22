@@ -114,14 +114,22 @@ bucket), et si ce nom est malgré tout pris, un sel est ajouté et on réessaie.
 Le script crée le bucket, active l'hébergement de site statique et applique
 `deploy/bucket-policy.json` (GetObject public uniquement, pas de ListBucket).
 
-⚠️ Spécificité Scaleway : dans une bucket policy, `Resource` est un **chemin
-relatif au bucket** (`"<bucket>/*"`), pas un ARN AWS (`arn:aws:s3:::...` est
-rejeté avec `MalformedPolicy: invalid resource`). Voir la
-[grammaire JSON des policies Scaleway](https://www.scaleway.com/en/docs/s3-json-policy-grammar).
-Côté visibilité, pas de « Block Public Access » comme sur AWS : les objets
-restent privés par défaut, le builder les upload donc avec l'ACL
-`public-read` (`ACL="public-read"` dans `put_object`), ce qui suffit avec la
-policy ci-dessus.
+⚠️ Spécificités Scaleway :
+- dans une bucket policy, `Resource` est un **chemin relatif au bucket**
+  (`"<bucket>/*"`), pas un ARN AWS (`arn:aws:s3:::...` est rejeté avec
+  `MalformedPolicy: invalid resource`). Voir la
+  [grammaire JSON des policies Scaleway](https://www.scaleway.com/en/docs/s3-json-policy-grammar) ;
+- **piège** : dès qu'une bucket policy existe, chaque principal — y compris la
+  clé d'API du propriétaire — doit y être **explicitement autorisé**, sinon
+  `AccessDenied` même en `ObjectStorageFullAccess`. C'est pourquoi
+  `deploy/bucket-policy.json` contient **deux statements** : `GetObject` public
+  (`Principal: "*"`) + accès complet pour le **principal IAM de la clé d'API**
+  (`Principal: {"SCW": "user_id:…" / "application_id:…"}`, détecté
+  automatiquement par `setup_bucket.py` via l'API IAM ; `--principal` pour
+  forcer). Ne supprime pas ce second statement si tu édites la policy à la main ;
+- visibilité des objets : pas de « Block Public Access » comme sur AWS ; les
+  objets restent privés par défaut, le builder les upload donc avec l'ACL
+  `public-read` (`ACL="public-read"` dans `put_object`).
 
 URL du site : `https://<bucket>.s3-website.fr-par.scw.cloud` — mets le **nom exact
 du bucket** (avec son hash, ex. `photos-site-a1b2c3d4`) dans `S3_BUCKET`, et

@@ -1,13 +1,31 @@
 {
   "Version": "2023-04-17",
-  "Id": "SiteStatiqueLecturePublique",
+  "Id": "SiteStatique",
   "Statement": [
     {
-      "Sid": "GetObjectPublic",
+      "Sid": "PublicReadGetObject",
       "Effect": "Allow",
       "Principal": "*",
       "Action": "s3:GetObject",
       "Resource": "__BUCKET__/*"
+    },
+    {
+      "Sid": "BuilderFullAccess",
+      "Effect": "Allow",
+      "Principal": { "SCW": "__PRINCIPAL__" },
+      "Action": [
+        "s3:GetBucketLocation",
+        "s3:ListBucket",
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:PutBucketWebsite",
+        "s3:GetBucketWebsite",
+        "s3:PutBucketPolicy",
+        "s3:GetBucketPolicy",
+        "s3:DeleteBucketPolicy"
+      ],
+      "Resource": ["__BUCKET__", "__BUCKET__/*"]
     }
   ]
 }

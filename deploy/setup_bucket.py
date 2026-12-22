@@ -57,10 +57,15 @@ IAM_API_KEYS = "https://api.scaleway.com/iam/v1alpha1/api-keys"
 MAX_ATTEMPTS = 6
 
 
-def render_policy(bucket: str) -> str:
-    """Substitue le nom du bucket dans bucket-policy.json et valide le JSON."""
-    policy = POLICY_FILE.read_text(encoding="utf-8").replace("__BUCKET__", bucket)
+def render_policy(bucket: str, principal: str) -> str:
+    """Substitue bucket + principal IAM dans bucket-policy.json et valide le JSON."""
+    policy = (
+        POLICY_FILE.read_text(encoding="utf-8")
+        .replace("__BUCKET__", bucket)
+        .replace("__PRINCIPAL__", principal)
+    )
     json.loads(policy)  # lève ValueError si le JSON est invalide
+    assert "__" not in policy, "placeholder non substitué dans la policy"
     return policy
 
 
@@ -69,23 +74,42 @@ def hash8(*parts: str) -> str:
     return hashlib.sha256(":".join(parts).encode("utf-8")).hexdigest()[:8]
 
 
-def project_id_from_access_key(access_key: str) -> str:
-    """Projet Scaleway propriétaire de la clé d'API (pour un nom déterministe).
-
-    Repli : la clé elle-même (elle n'est hachée que localement, et n'est de
-    toute façon envoyée qu'à l'API Scaleway).
-    """
+def api_key_info(access_key: str) -> dict:
+    """Infos IAM de la clé d'API (project_id, user_id, application_id) via l'API IAM."""
     try:
         import requests
 
         reponse = requests.get(f"{IAM_API_KEYS}/{access_key}", timeout=10)
         if reponse.status_code == 200:
-            pid = reponse.json().get("project_id")
-            if pid:
-                return pid
+            return reponse.json()
     except Exception:
         pass
-    return access_key
+    return {}
+
+
+def project_id_from_access_key(access_key: str, info: dict | None = None) -> str:
+    """Projet Scaleway propriétaire de la clé d'API (pour un nom déterministe).
+
+    Repli : la clé elle-même (elle n'est hachée que localement, et n'est de
+    toute façon envoyée qu'à l'API Scaleway).
+    """
+    info = info if info is not None else api_key_info(access_key)
+    return info.get("project_id") or access_key
+
+
+def bearer_principal(access_key: str, info: dict | None = None) -> str | None:
+    """Principal IAM de la clé : « user_id:<id> » ou « application_id:<id> ».
+
+    Indispensable dans la bucket policy : chez Scaleway, **dès qu'une bucket
+    policy existe, chaque principal doit y être explicitement autorisé**
+    (sinon AccessDenied même pour le propriétaire).
+    """
+    info = info if info is not None else api_key_info(access_key)
+    if info.get("user_id"):
+        return f"user_id:{info['user_id']}"
+    if info.get("application_id"):
+        return f"application_id:{info['application_id']}"
+    return None
 
 
 def derive_bucket_name(base: str, project_id: str, salt: str = "") -> str:
@@ -176,6 +200,8 @@ def main() -> int:
     parser.add_argument("--endpoint", default=None, help="défaut: https://s3.<region>.scw.cloud")
     parser.add_argument("--access-key", required=True)
     parser.add_argument("--secret-key", required=True)
+    parser.add_argument("--principal", help="principal IAM dans la bucket policy "
+                        "(défaut: détecté via l'API IAM depuis la clé ; ex. user_id:<ID>)")
     args = parser.parse_args()
 
     endpoint = args.endpoint or f"https://s3.{args.region}.scw.cloud"
@@ -187,7 +213,17 @@ def main() -> int:
         aws_secret_access_key=args.secret_key,
     )
 
-    pid = project_id_from_access_key(args.access_key)
+    info = api_key_info(args.access_key)
+    pid = project_id_from_access_key(args.access_key, info)
+    principal = args.principal or bearer_principal(args.access_key, info)
+    if not principal:
+        print(
+            "Impossible de détecter le principal IAM (user_id/application_id) de la clé. "
+            "Passe --principal user_id:<ID> ou application_id:<ID> "
+            "(visible dans IAM → API keys → ta clé).",
+            file=sys.stderr,
+        )
+        return 1
     try:
         bucket = ensure_bucket(
             s3,
@@ -223,13 +259,14 @@ def main() -> int:
     )
     print("Hébergement de site statique activé (index.html)")
 
-    policy = render_policy(bucket)
+    policy = render_policy(bucket, principal)
     try:
         s3.put_bucket_policy(Bucket=bucket, Policy=policy)
     except ClientError as exc:
         print(f"Erreur PutBucketPolicy : {exc}\nPolicy envoyée :\n{policy}", file=sys.stderr)
         return 1
-    print("Bucket policy appliquée : GetObject public, ListBucket non accordé au public")
+    print(f"Bucket policy appliquée : GetObject public + accès complet pour {principal}")
+    print("(Rappel Scaleway : avec une bucket policy, tout principal doit y être autorisé)")
 
     print(f"\nURL du site : https://{bucket}.s3-website.{args.region}.scw.cloud")
     print(f"→ Renseigne S3_BUCKET={bucket} dans les variables d'environnement de la fonction.")

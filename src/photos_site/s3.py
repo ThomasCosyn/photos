@@ -8,6 +8,21 @@ from __future__ import annotations
 
 from botocore.exceptions import ClientError
 
+ACCESS_DENIED_HINT = (
+    "S3 {operation} → AccessDenied. Piège Scaleway : dès qu'une bucket policy existe, "
+    "chaque principal (y compris la clé d'API du propriétaire) doit y être explicitement "
+    "autorisé — statement avec Principal SCW 'user_id:…'/'application_id:…' et Resource "
+    "['<bucket>', '<bucket>/*']. Relance deploy/setup_bucket.py (il injecte le principal "
+    "de la clé automatiquement), ou vérifie/édite la policy du bucket dans la console."
+)
+
+
+def _reraise_with_hint(exc: ClientError, operation: str):
+    code = exc.response.get("Error", {}).get("Code", "")
+    if code in ("AccessDenied", "Forbidden", "403"):
+        raise RuntimeError(ACCESS_DENIED_HINT.format(operation=operation)) from exc
+    raise
+
 
 class S3Store:
     """Petit wrapper boto3 autour du bucket du site."""
@@ -39,14 +54,17 @@ class S3Store:
         cache_control: str,
         acl: str = "public-read",
     ) -> None:
-        self.client.put_object(
-            Bucket=self.bucket,
-            Key=key,
-            Body=data,
-            ContentType=content_type,
-            CacheControl=cache_control,
-            ACL=acl,
-        )
+        try:
+            self.client.put_object(
+                Bucket=self.bucket,
+                Key=key,
+                Body=data,
+                ContentType=content_type,
+                CacheControl=cache_control,
+                ACL=acl,
+            )
+        except ClientError as exc:
+            _reraise_with_hint(exc, "PutObject")
 
     def get(self, key: str) -> bytes | None:
         """Lit un objet (None s'il n'existe pas)."""
@@ -55,6 +73,7 @@ class S3Store:
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
                 return None
+            _reraise_with_hint(exc, "GetObject")
             raise
 
     def list_prefixes(self, prefix: str, delimiter: str = "/") -> list[str]:
@@ -91,7 +110,10 @@ class S3Store:
         """Suppression par lots de 1000 (limite de l'API DeleteObjects)."""
         for i in range(0, len(keys), 1000):
             lot = keys[i : i + 1000]
-            self.client.delete_objects(
-                Bucket=self.bucket,
-                Delete={"Objects": [{"Key": k} for k in lot], "Quiet": True},
-            )
+            try:
+                self.client.delete_objects(
+                    Bucket=self.bucket,
+                    Delete={"Objects": [{"Key": k} for k in lot], "Quiet": True},
+                )
+            except ClientError as exc:
+                _reraise_with_hint(exc, "DeleteObjects")
