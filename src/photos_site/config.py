@@ -7,11 +7,14 @@ Scaleway ; Secret Manager optionnel). Ils ne sont jamais écrits dans le bucket.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
+
+log = logging.getLogger(__name__)
 
 DEFAULT_ENV_FILE = Path.home() / ".config" / "photos-site.env"
 REPO_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -96,6 +99,25 @@ def parse_env_file(chemin: Path) -> dict[str, str]:
     return valeurs
 
 
+def normalize_bucket_name(valeur: str) -> str:
+    """Extrait le nom de bucket d'une valeur qui peut être un nom simple ou une URL.
+
+    Accepte : « photos-site-abc123 »,
+    « https://photos-site-abc123.s3-website.fr-par.scw.cloud » (endpoint website),
+    « https://s3.fr-par.scw.cloud/photos-site-abc123 » (style path).
+    """
+    v = valeur.strip()
+    if "://" in v:
+        s = urlsplit(v)
+        host, path = s.netloc, s.path.strip("/")
+        if ".s3-website." in host:
+            return host.split(".s3-website.", 1)[0]
+        if host.startswith("s3.") and path:
+            return path.split("/")[-1]
+        return host.split(".", 1)[0]
+    return v.split("/")[0].strip()
+
+
 def _derive_public_url(nc_url: str) -> str:
     s = urlsplit(nc_url)
     if not s.scheme or not s.netloc:
@@ -131,7 +153,12 @@ def load_config(
             )
 
     region = env.get("S3_REGION", "fr-par")
-    bucket = env["S3_BUCKET"]
+    bucket = normalize_bucket_name(env["S3_BUCKET"])
+    if bucket != env["S3_BUCKET"].strip():
+        log.warning(
+            "S3_BUCKET était une URL (%s) — nom de bucket retenu : %s",
+            env["S3_BUCKET"], bucket,
+        )
     cfg = Config(
         nc_url=env["NC_URL"].rstrip("/"),
         nc_user=env["NC_USER"],

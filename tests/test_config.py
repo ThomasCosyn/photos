@@ -3,7 +3,13 @@
 import pytest
 from conftest import make_env
 
-from photos_site.config import ConfigError, choisir_fichier_env, load_config, parse_env_file
+from photos_site.config import (
+    ConfigError,
+    choisir_fichier_env,
+    load_config,
+    normalize_bucket_name,
+    parse_env_file,
+)
 
 
 def test_config_defauts():
@@ -23,6 +29,28 @@ def test_config_manquante():
     del env["SITE_PASSWORD"]
     with pytest.raises(ConfigError, match="SITE_PASSWORD"):
         load_config(env)
+
+
+def test_normalize_bucket_name():
+    assert normalize_bucket_name("photos-site-abc123") == "photos-site-abc123"
+    assert (
+        normalize_bucket_name("https://photos-site-abc123.s3-website.fr-par.scw.cloud")
+        == "photos-site-abc123"
+    )
+    assert (
+        normalize_bucket_name("https://photos-site-abc123.s3-website.fr-par.scw.cloud/")
+        == "photos-site-abc123"
+    )
+    assert (
+        normalize_bucket_name("https://s3.fr-par.scw.cloud/photos-site-abc123")
+        == "photos-site-abc123"
+    )
+
+
+def test_config_bucket_en_url():
+    cfg = load_config(make_env(S3_BUCKET="https://photos-site-610ad9ef.s3-website.fr-par.scw.cloud"))
+    assert cfg.s3_bucket == "photos-site-610ad9ef"
+    assert cfg.site_base_url == "https://photos-site-610ad9ef.s3-website.fr-par.scw.cloud"
 
 
 def test_config_index_ttl():
