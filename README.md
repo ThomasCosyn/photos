@@ -294,15 +294,33 @@ policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
 # 1. Le zip déployable (package + dépendances + site/)
 ./deploy/build_function_zip.sh          # produit deploy/photos-site-function.zip
 
-# 2. Namespace puis fonction (note les IDs affichés)
+# 2. Namespace, puis FONCTION (c'est là que va le handler), puis upload du zip
 scw function namespace create name=photos region=fr-par
-# ⚠ le namespace démarre "pending" : attendre "ready" avant le deploy
+# ⚠ le namespace démarre "pending" : attendre "ready" avant la suite
 #    (quelques secondes à ~2 min) : scw function namespace list region=fr-par
-scw function deploy name=photos-site-build region=fr-par \
-    namespace-id=<NS_ID> runtime=python312 handler=photos_site.handler:handler \
-    zip-file=deploy/photos-site-function.zip
+scw function function create name=photos-site-build namespace-id=<NS_ID> region=fr-par \
+    runtime=python312 handler=photos_site.handler:handler \
+    privacy=private timeout=600s memory-limit=512
+# `scw function deploy` n'accepte PAS handler= (args: namespace-id, name, runtime,
+# zip-file, region) : il récupère la fonction et upload le zip dessus
+scw function deploy name=photos-site-build namespace-id=<NS_ID> region=fr-par \
+    runtime=python312 zip-file=deploy/photos-site-function.zip
 scw function function list region=fr-par        # note <FUNCTION_ID>
+# si la fonction existait déjà sans le bon handler :
+#   scw function function update <FUNCTION_ID> region=fr-par handler=photos_site.handler:handler
+```
 
+- `privacy=private` : **important** — par défaut une fonction est `public` et
+  obtient une URL HTTP invoquable par n'importe qui (chaque visite déclencherait
+  un build). En `private`, seuls le cron et la console (bouton Test) peuvent
+  l'appeler.
+- `timeout=600s` : le listing WebDAV + les 12 téléchargements peuvent dépasser
+  les 300 s par défaut. `memory-limit=512` : marge pour Pillow sur de grosses
+  photos (512 Mo × ~60 s = ~30 Go-s par run, largement dans le tier gratuit).
+- Redéploiement après un `git pull` : regénère le zip et relance **seulement**
+  `scw function deploy ...` (mêmes `name`/`namespace-id`).
+
+```bash
 # 3. Variables d'environnement dans la CONSOLE (étape 2 ci-dessus) :
 #    Functions → photos-site-build → « Variables d'environnement »
 #    NC_URL, NC_USER, NC_TOKEN, SITE_PASSWORD,
@@ -328,9 +346,6 @@ scw function cron list region=fr-par             # vérifier
   les logs de la fonction affichent le résumé JSON du build.
 - Un seul run par jour est couvert par le **tier gratuit** (1 M requêtes/mois,
   400 000 Go-s/mois).
-- Redéploiement après un `git pull` : regénère le zip et relance le même
-  `scw function deploy ...` (mêmes `name`/`namespace-id` : la fonction est mise
-  à jour en place).
 
 > Le builder est un simple CLI (`photos-site-build`) : tu peux aussi le lancer
 > depuis n'importe quel cron (GitHub Actions `schedule`, cron local…), pourvu que
