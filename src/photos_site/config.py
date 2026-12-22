@@ -14,7 +14,18 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 DEFAULT_ENV_FILE = Path.home() / ".config" / "photos-site.env"
+REPO_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 DEFAULT_SITE_DIR = Path(__file__).resolve().parents[2] / "site"
+
+
+def choisir_fichier_env(explicite: Path | None = None) -> Path:
+    """Ordre de priorité : --env-file > ~/.config/photos-site.env > .env (racine du repo)."""
+    if explicite is not None:
+        return explicite
+    for candidat in (DEFAULT_ENV_FILE, REPO_ENV_FILE):
+        if candidat.is_file():
+            return candidat
+    return DEFAULT_ENV_FILE
 
 
 class ConfigError(RuntimeError):
@@ -70,6 +81,9 @@ def parse_env_file(chemin: Path) -> dict[str, str]:
         if not ligne or ligne.startswith("#") or "=" not in ligne:
             continue
         cle, _, valeur = ligne.partition("=")
+        cle = cle.strip()
+        if cle.startswith("export "):  # style « export KEY=VALUE » accepté
+            cle = cle[len("export "):].strip()
         valeur = valeur.strip()
         if valeur[:1] in ("\"", "'"):  # valeur quotée : on prend entre les guillemets
             fin = valeur.find(valeur[0], 1)

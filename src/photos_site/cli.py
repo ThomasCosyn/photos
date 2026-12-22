@@ -23,7 +23,9 @@ from datetime import date
 from pathlib import Path
 
 from .build import run_build
-from .config import DEFAULT_ENV_FILE, ConfigError, load_config, parse_env_file
+from .config import ConfigError, choisir_fichier_env, load_config, parse_env_file
+
+log = logging.getLogger("photos_site.cli")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -45,8 +47,18 @@ def main(argv: list[str] | None = None) -> int:
         format="%(levelname)s - %(message)s",
     )
 
-    env = dict(parse_env_file(args.env_file or DEFAULT_ENV_FILE))
-    env.update(os.environ)
+    env_file = choisir_fichier_env(args.env_file)
+    valeurs_fichier = parse_env_file(env_file)
+    if valeurs_fichier:
+        log.info("Fichier env chargé : %s (%d variables)", env_file, len(valeurs_fichier))
+    else:
+        log.warning(
+            "Aucun fichier env trouvé (%s) : seules les variables du shell sont utilisées. "
+            "Crée ~/.config/photos-site.env, ou .env à la racine du repo, ou passe --env-file.",
+            env_file,
+        )
+    env = dict(valeurs_fichier)
+    env.update(os.environ)  # le shell gagne sur le fichier
 
     try:
         cfg = load_config(env, mode=args.mode, count=args.count, site_dir=args.site_dir)

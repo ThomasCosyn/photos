@@ -3,7 +3,7 @@
 import pytest
 from conftest import make_env
 
-from photos_site.config import ConfigError, load_config, parse_env_file
+from photos_site.config import ConfigError, choisir_fichier_env, load_config, parse_env_file
 
 
 def test_config_defauts():
@@ -56,3 +56,22 @@ def test_parse_env_file_commentaires(tmp_path):
     assert valeurs["SITE_PASSWORD"] == "mot # avec hash"  # protégé par les guillemets
     assert valeurs["NC_URL"] == "https://cloud.example.org/remote.php/dav/files/alice"
     assert parse_env_file(tmp_path / "absent.env") == {}
+
+
+def test_parse_env_file_style_export(tmp_path):
+    f = tmp_path / "env"
+    f.write_text("export NC_TOKEN=abc123\nexport MODE=feed\n", encoding="utf-8")
+    valeurs = parse_env_file(f)
+    assert valeurs == {"NC_TOKEN": "abc123", "MODE": "feed"}
+
+
+def test_choisir_fichier_env(tmp_path, monkeypatch):
+    import photos_site.config as config
+
+    monkeypatch.setattr(config, "DEFAULT_ENV_FILE", tmp_path / "absent.env")
+    monkeypatch.setattr(config, "REPO_ENV_FILE", tmp_path / "aussi-absent.env")
+    assert choisir_fichier_env() == tmp_path / "absent.env"
+    monkeypatch.setattr(config, "REPO_ENV_FILE", tmp_path / ".env")
+    (tmp_path / ".env").write_text("MODE=feed\n", encoding="utf-8")
+    assert choisir_fichier_env() == tmp_path / ".env"  # repli .env du repo
+    assert choisir_fichier_env(tmp_path / "explicite.env") == tmp_path / "explicite.env"

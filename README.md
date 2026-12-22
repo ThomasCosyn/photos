@@ -212,9 +212,12 @@ photos-site-build --dry-run      # voir le plan sans rien uploader
 photos-site-build                # build réel du jour
 ```
 
-Le fichier `~/.config/photos-site.env` est lu automatiquement ; les variables
-exportées dans le shell (ex. `SCW_ACCESS_KEY`) prennent le dessus sur le fichier.
-Sans installation du package, équivalent : `PYTHONPATH=src python3 -m photos_site --dry-run`.
+Le fichier env est cherché dans cet ordre : `--env-file` > `~/.config/photos-site.env`
+> `.env` à la racine du repo. Lance avec `-v` pour voir quel fichier est chargé :
+`Fichier env chargé : /home/.../.config/photos-site.env (7 variables)`.
+Les variables exportées dans le shell (ex. `SCW_ACCESS_KEY`) prennent le dessus
+sur le fichier. Lignes `export KEY=VALUE` acceptées. Sans installation du package,
+équivalent : `PYTHONPATH=src python3 -m photos_site --dry-run`.
 
 ## Développement local
 
