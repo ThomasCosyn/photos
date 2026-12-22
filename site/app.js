@@ -166,20 +166,45 @@
     bouton.textContent = busy ? 'Déverrouillage…' : 'Déverrouiller';
   }
 
+  // Bouton « voir » : affiche le mot de passe tapé (utile contre l'autocapitalisation
+  // du clavier mobile et les espaces invisibles copiés depuis KeePass).
+  var voir = document.getElementById('voir');
+  if (voir) {
+    voir.addEventListener('click', function () {
+      champ.type = champ.type === 'password' ? 'text' : 'password';
+    });
+  }
+
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
     erreur.hidden = true;
     verrouiller(true);
+    // WebCrypto exige un contexte sécurisé : en HTTP, rien ne peut marcher.
+    if (!window.crypto || !crypto.subtle) {
+      erreur.textContent = 'Page ouverte en HTTP : WebCrypto exige HTTPS (https://…).';
+      erreur.hidden = false;
+      verrouiller(false);
+      return;
+    }
     var mdp = champ.value;
-    fetchManifest()
-      .then(function (env) { return decryptEnvelope(mdp, env); })
+    // Essaie le mot de passe exact, puis sa version trimée (espace de fin copié…).
+    var candidats = mdp !== mdp.trim() ? [mdp, mdp.trim()] : [mdp];
+    fetchManifest().then(function (env) {
+      function essaie(i) {
+        if (i >= candidats.length) throw new Error('mot de passe incorrect');
+        return decryptEnvelope(candidats[i], env).catch(function () { return essaie(i + 1); });
+      }
+      return essaie(0);
+    })
       .then(function (res) {
         champ.value = '';
         tentatives = 0;
+        erreur.textContent = '';
         afficher(res.manifest, res.key);
       })
       .catch(function () {
         verrouiller(false);
+        erreur.textContent = erreur.textContent || '✕';
         erreur.hidden = false;
         tentatives += 1;
         if (tentatives >= 3) {
