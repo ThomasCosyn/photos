@@ -274,6 +274,15 @@ scw iam policy create name=photos-functions application-id=<APP_ID> \
     rules.0.project-ids.0=<PROJECT_ID>
 ```
 
+⚠️ Si ce `scw iam policy create` répond **« insufficient permissions: create
+policy »** : la clé de l'application n'a pas `IAMManager` (œuf-et-poule). Dans ce
+cas, crée la policy **dans la console en tant que toi (Owner)** — les droits
+Owner passent au-dessus des policies : IAM → Policies → Create policy →
+principal = l'application, règle = FunctionsFullAccess, scope = le projet
+(ou IAM → Applications → ton application → onglet Policies → attacher/créer).
+Autre option : utiliser pour cette commande une **clé API de ton user principal**
+(Owner), pas celle de l'application.
+
 Console : IAM → Applications → ton application → Policies → attacher une
 policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
 `SCW_DEFAULT_PROJECT_ID` = le même projet que celui couvert par la policy
