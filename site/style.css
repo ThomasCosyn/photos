@@ -29,7 +29,7 @@ body {
 .entete h1 {
   margin: 0 0 0.4rem;
   font-size: 1.6rem;
-  color: var(--accent-fonce);
+  color: #000;
 }
 
 .intro {
@@ -55,7 +55,7 @@ body {
   background: linear-gradient(var(--fond) 70%, transparent);
   font-weight: 600;
   font-size: 1.05rem;
-  color: var(--accent-fonce);
+  color: #000;
 }
 
 .imgwrap {
