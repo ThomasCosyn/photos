@@ -392,6 +392,43 @@ scw function cron list region=fr-par             # vérifier
 - Un seul run par jour est couvert par le **tier gratuit** (1 M requêtes/mois,
   400 000 Go-s/mois).
 
+#### CI/CD GitHub Actions
+
+Le workflow `.github/workflows/ci-cd.yml` exécute les tests, Ruff, les contrôles
+JavaScript et la construction du zip sur chaque PR. Après un push sur `main`, il
+rejoue ces vérifications puis déploie le zip sur la fonction existante. Il ne
+l'invoque **pas** : le build photo reste manuel ou déclenché par le cron. Une
+exécution manuelle est possible via **Actions → CI/CD → Run workflow** ; seule
+la branche `main` déploie.
+
+Avant le premier merge, configure **GitHub → Settings → Secrets and variables →
+Actions** :
+
+| Nom | Type | Valeur |
+|---|---|---|
+| `SCW_ACCESS_KEY` | secret | access key d'une application IAM dédiée au déploiement |
+| `SCW_SECRET_KEY` | secret | secret key de cette application |
+| `SCW_DEFAULT_PROJECT_ID` | secret | projet contenant le namespace de la fonction |
+| `SCW_DEFAULT_ORGANIZATION_ID` | secret | organisation Scaleway contenant ce projet |
+| `SCW_FUNCTION_NAMESPACE_ID` | variable | ID du namespace, pas son *Registry Namespace ID* |
+
+L'application IAM doit avoir uniquement **`FunctionsFullAccess` sur ce projet**
+pour le déploiement. Les secrets Nextcloud et Object Storage restent dans les
+variables de la fonction Scaleway : ne les copie pas dans GitHub. Retrouve l'ID
+du namespace avec :
+
+```bash
+scw function namespace list region=fr-par -o json \
+  | jq -r '.namespaces[] | select(.name == "photos") | .id'
+```
+
+Le job utilise l'environnement GitHub `production`. Les secrets peuvent rester
+au niveau du repository ou être définis dans cet environnement ; ajoute des
+**Required reviewers** dans `production` si tu veux approuver chaque déploiement.
+Après un déploiement, utilise **Test → `{}` → Run** dans la console Scaleway pour
+publier immédiatement les nouveaux fichiers, sinon ils seront publiés au prochain
+cron.
+
 #### Dépannage : « aucun log » = la fonction n'a jamais été invoquée
 
 - **Logs** : console → Functions → `photos-site-build` → onglet **Logs** (données
