@@ -388,6 +388,17 @@ scw function cron list region=fr-par             # vérifier
   `scw function function get <FUNCTION_ID> region=fr-par -o json | jq '{env: (.environment_variables|keys), secrets: [.secret_environment_variables[].key]}'`
 - **Après un run OK**, vérifier que le site a changé :
   `curl -sI https://<domaine>/manifest.json | grep -i last-modified`
+- **HTTP 500 + « attempted relative import with no known parent package »** :
+  le runtime Scaleway charge `handler.py` par son chemin, hors du package — les
+  imports relatifs (`from .build import ...`) y plantent. Corrigé : `handler.py`
+  remet la racine du zip sur `sys.path` et importe en absolu
+  (`from photos_site.build import ...`), avec un test de régression
+  (`tests/test_handler_runtime.py`). Si tu vois cette erreur : re-déployer le
+  zip à jour (`./deploy/build_function_zip.sh` puis `scw function deploy ...`).
+- **Décalage horaire dans les logs** : Grafana affiche l'heure locale (Paris),
+  les logs internes gunicorn sont en UTC (`[23/Dec/2026:04:00:24 +0000]`) —
+  1 h de décalage en hiver, 2 h en été, c'est normal. Un `POST / 200` à
+  `04:00:xx +0000` = le cron a bien tiré à 4 h UTC.
 
 > Le builder est un simple CLI (`photos-site-build`) : tu peux aussi le lancer
 > depuis n'importe quel cron (GitHub Actions `schedule`, cron local…), pourvu que
