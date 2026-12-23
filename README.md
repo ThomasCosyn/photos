@@ -57,7 +57,6 @@ sont copiées dans le bucket. Choisis selon ce que tu veux partager.
 - **Autocapitalisation du clavier mobile** : le champ mot de passe a
   `autocapitalize="off" autocorrect="off" spellcheck="false"` ; si le mot de passe
   commence par une minuscule et que ton clavier met une majuscule, ça échoue.
-  Le bouton **👁** à droite du champ révèle ce qui est réellement tapé.
 - **Espace invisible copié depuis KeePass** : la page réessaie automatiquement
   avec la valeur trimée.
 
