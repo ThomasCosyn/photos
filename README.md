@@ -371,6 +371,11 @@ scw function cron list region=fr-par             # vérifier
   s'affiche dans « Output ». (Pas de `scw function function invoke` en CLI pour
   une fonction `private` ; l'invocation API demande le permission set
   `FunctionsPrivateAccess`.)
+- **Grafana/Cockpit vide** = aucun log collecté : soit la fonction n'a jamais
+  tourné, soit il n'existe **pas de Cockpit dans le projet** (console → menu
+  **Cockpit** ; création gratuite — sans Cockpit, les logs des fonctions ne vont
+  nulle part). Le test via l'onglet **Run** (Output inline) ne dépend pas de
+  Cockpit : c'est le moyen le plus rapide de voir si la fonction répond.
 - **Vérifier le cron** :
   `scw function cron list region=fr-par -o json | jq '.crons[] | {id,name,function_id,schedule,status}'`
   → il doit exister, `status` = `enabled`, et son `function_id` doit être la
