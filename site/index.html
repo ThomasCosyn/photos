@@ -35,10 +35,24 @@
         <button type="button" id="voir" class="voir" aria-label="Voir le mot de passe">👁</button>
       </div>
       <button id="bouton" type="submit">Déverrouiller</button>
-      <label class="rester"><input id="rester" type="checkbox"></label>
+      <label class="rester"><input id="rester" type="checkbox" checked> Rester connecté 30 jours</label>
       <p id="erreur" class="erreur" hidden>✕</p>
     </form>
   </div>
+
+  <dialog id="details-photo" class="details-photo" aria-labelledby="details-titre">
+    <div class="details-carte">
+      <h2 id="details-titre">Détails de la photo</h2>
+      <p id="details-nom" class="details-nom"></p>
+      <label for="details-chemin">Chemin Nextcloud</label>
+      <input id="details-chemin" type="text" readonly>
+      <div class="details-actions">
+        <button type="button" id="copier-chemin">Copier le chemin</button>
+        <a id="telecharger-details" href="" download target="_blank" rel="noopener">Télécharger</a>
+        <button type="button" id="fermer-details" class="bouton-secondaire">Fermer</button>
+      </div>
+    </div>
+  </dialog>
 
   <script src="app.js" defer></script>
 </body>

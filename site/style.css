@@ -73,9 +73,119 @@ body {
   height: auto;
   opacity: 0;
   transition: opacity 0.45s ease;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
 }
 
 .imgwrap img.ok { opacity: 1; }
+
+.photo-actions {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 2;
+  display: flex;
+  gap: 0.4rem;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.imgwrap:hover .photo-actions,
+.imgwrap:focus-within .photo-actions { opacity: 1; }
+
+.photo-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--bord);
+  border-radius: 50%;
+  background: rgba(246, 241, 231, 0.92);
+  color: var(--texte);
+  box-shadow: 0 2px 8px rgba(61, 58, 69, 0.12);
+  font: 700 1.1rem/1 system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.photo-action:hover,
+.photo-action:focus-visible {
+  background: #fff;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.details-photo {
+  width: min(92vw, 28rem);
+  padding: 0;
+  border: 1px solid var(--bord);
+  border-radius: 16px;
+  background: var(--carte);
+  color: var(--texte);
+  box-shadow: 0 6px 24px rgba(61, 58, 69, 0.18);
+}
+
+.details-photo::backdrop { background: rgba(61, 58, 69, 0.45); }
+
+.details-carte {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.4rem;
+}
+
+.details-carte h2 { margin: 0; font-size: 1.2rem; }
+
+.details-nom {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.details-carte label { color: var(--attenue); font-size: 0.85rem; }
+
+#details-chemin {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+  background: var(--fond);
+  color: var(--texte);
+  font: 0.85rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.details-actions button,
+.details-actions a {
+  padding: 0.55rem 0.75rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent-fonce);
+  color: #fff;
+  font: 600 0.9rem/1.2 system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.details-actions .bouton-secondaire {
+  border: 1px solid var(--bord);
+  background: var(--fond);
+  color: var(--texte);
+}
+
+.details-actions button:disabled { opacity: 0.5; cursor: default; }
+
+@media (hover: none) {
+  .photo-actions { opacity: 1; }
+}
 
 .fin {
   text-align: center;

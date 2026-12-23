@@ -7,7 +7,7 @@
  * 2. La galerie est rendue par morceaux (scroll infini via IntersectionObserver,
  *    images en loading="lazy"), avec un placeholder flou (LQIP) si fourni.
  *
- * Les fonctions de chiffrement sont exportées (module.exports) pour être testées
+ * Quelques fonctions pures sont exportées (module.exports) pour être testées
  * sous Node ; sous Node, aucun code DOM n'est exécuté.
  */
 (function (global) {
@@ -15,6 +15,32 @@
 
   var PBKDF2_ITER = 210000;
   var MORCEAU = 24; // photos ajoutées à chaque passage du scroll infini
+  var DUREE_CONNEXION_MS = 30 * 24 * 60 * 60 * 1000;
+  var APPUI_LONG_MS = 550;
+  var CLE_STOCKAGE = 'mv-cle';
+
+  function encoderCleStockage(cle, persistant, maintenant) {
+    return JSON.stringify({
+      v: 1,
+      cle: cle,
+      expire: persistant ? maintenant + DUREE_CONNEXION_MS : null
+    });
+  }
+
+  function decoderCleStockage(valeur, maintenant) {
+    if (!valeur) return null;
+    try {
+      var data = JSON.parse(valeur);
+      if (!data || data.v !== 1 || typeof data.cle !== 'string') return null;
+      if (data.expire !== null && (typeof data.expire !== 'number' || !isFinite(data.expire))) {
+        return null;
+      }
+      if (data.expire !== null && data.expire <= maintenant) return null;
+      return data.cle;
+    } catch (e) {
+      return null;
+    }
+  }
 
   function b64ToBytes(b64) {
     var bin = atob(b64);
@@ -59,9 +85,87 @@
     });
   }
 
+  function nomFichierTelechargement(photo) {
+    var nom = photo.name || 'photo';
+    var src = photo.src.split('?')[0];
+    var extension = src.indexOf('.') === -1 ? '' : src.split('.').pop().toLowerCase();
+    if (extension === 'webp' && !/\.webp$/i.test(nom)) {
+      return nom.replace(/\.[^.]*$/, '') + '.webp';
+    }
+    return nom;
+  }
+
+  function ajouterActionsPhoto(wrap, img, photo, ouvrirDetails) {
+    var actions = document.createElement('div');
+    actions.className = 'photo-actions';
+
+    var info = document.createElement('button');
+    info.type = 'button';
+    info.className = 'photo-action';
+    info.textContent = 'i';
+    info.title = 'Chemin Nextcloud (ou appui long sur la photo)';
+    info.setAttribute('aria-label', 'Voir le chemin Nextcloud de ' + (photo.name || 'la photo'));
+    info.addEventListener('click', function () { ouvrirDetails(photo); });
+
+    var telecharger = document.createElement('a');
+    telecharger.className = 'photo-action';
+    telecharger.href = photo.src;
+    telecharger.download = nomFichierTelechargement(photo);
+    telecharger.target = '_blank';
+    telecharger.rel = 'noopener';
+    telecharger.textContent = '↓';
+    telecharger.title = 'Télécharger';
+    telecharger.setAttribute('aria-label', 'Télécharger ' + (photo.name || 'la photo'));
+
+    actions.appendChild(info);
+    actions.appendChild(telecharger);
+    wrap.appendChild(actions);
+
+    var minuteur = null;
+    var debutX = 0;
+    var debutY = 0;
+
+    function annulerAppui() {
+      if (minuteur !== null) {
+        clearTimeout(minuteur);
+        minuteur = null;
+      }
+    }
+
+    img.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      annulerAppui();
+      debutX = ev.clientX;
+      debutY = ev.clientY;
+      minuteur = setTimeout(function () {
+        minuteur = null;
+        ouvrirDetails(photo);
+      }, APPUI_LONG_MS);
+    });
+    img.addEventListener('pointermove', function (ev) {
+      if (Math.abs(ev.clientX - debutX) > 10 || Math.abs(ev.clientY - debutY) > 10) {
+        annulerAppui();
+      }
+    });
+    img.addEventListener('pointerup', annulerAppui);
+    img.addEventListener('pointercancel', annulerAppui);
+    img.addEventListener('pointerleave', annulerAppui);
+    img.addEventListener('contextmenu', function (ev) {
+      ev.preventDefault();
+      annulerAppui();
+      ouvrirDetails(photo);
+    });
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       PBKDF2_ITER: PBKDF2_ITER,
+      DUREE_CONNEXION_MS: DUREE_CONNEXION_MS,
+      APPUI_LONG_MS: APPUI_LONG_MS,
+      encoderCleStockage: encoderCleStockage,
+      decoderCleStockage: decoderCleStockage,
+      nomFichierTelechargement: nomFichierTelechargement,
+      ajouterActionsPhoto: ajouterActionsPhoto,
       b64ToBytes: b64ToBytes,
       bytesToB64: bytesToB64,
       deriveKey: deriveKey,
@@ -83,6 +187,12 @@
   var rester = document.getElementById('rester');
   var titre = document.getElementById('titre');
   var intro = document.getElementById('intro');
+  var details = document.getElementById('details-photo');
+  var detailsNom = document.getElementById('details-nom');
+  var detailsChemin = document.getElementById('details-chemin');
+  var copierChemin = document.getElementById('copier-chemin');
+  var telechargerDetails = document.getElementById('telecharger-details');
+  var fermerDetails = document.getElementById('fermer-details');
 
   var etat = { manifest: null, index: 0, dernierLabel: null, observateur: null };
   var tentatives = 0;
@@ -98,6 +208,30 @@
     return (rester && rester.checked) ? localStorage : sessionStorage;
   }
 
+  function sauvegarderCle(key) {
+    var stockage = storageChoisi();
+    crypto.subtle.exportKey('raw', key).then(function (brut) {
+      try {
+        var persistant = stockage === localStorage;
+        var cle = bytesToB64(new Uint8Array(brut));
+        stockage.setItem(CLE_STOCKAGE, encoderCleStockage(cle, persistant, Date.now()));
+        var autreStockage = persistant ? sessionStorage : localStorage;
+        autreStockage.removeItem(CLE_STOCKAGE);
+      } catch (e) { return; }
+    });
+  }
+
+  function lireCleStockage(stockage) {
+    try {
+      var valeur = stockage.getItem(CLE_STOCKAGE);
+      var cle = decoderCleStockage(valeur, Date.now());
+      if (valeur && !cle) stockage.removeItem(CLE_STOCKAGE);
+      return cle;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function afficher(manifest, key) {
     etat.manifest = manifest;
     if (manifest.title) { titre.textContent = manifest.title; document.title = manifest.title; }
@@ -105,11 +239,7 @@
     else { intro.hidden = true; }
     verrou.hidden = true;
     galerie.hidden = false;
-    if (key) {
-      crypto.subtle.exportKey('raw', key).then(function (brut) {
-        try { storageChoisi().setItem('mv-cle', bytesToB64(new Uint8Array(brut))); } catch (e) { /* stockage indisponible */ }
-      });
-    }
+    if (key) sauvegarderCle(key);
     rendreMorceau();
     if ('IntersectionObserver' in window) {
       etat.observateur = new IntersectionObserver(function (entrees) {
@@ -119,6 +249,25 @@
     } else {
       while (etat.index < etat.manifest.photos.length) rendreMorceau();
     }
+  }
+
+  function ouvrirDetails(photo) {
+    detailsNom.textContent = photo.name || 'Photo';
+    detailsChemin.value = photo.path || '';
+    detailsChemin.placeholder = 'Chemin Nextcloud indisponible';
+    copierChemin.disabled = !photo.path;
+    copierChemin.textContent = 'Copier le chemin';
+    telechargerDetails.href = photo.src;
+    telechargerDetails.download = nomFichierTelechargement(photo);
+    if (!details.open) {
+      if (typeof details.showModal === 'function') details.showModal();
+      else details.setAttribute('open', '');
+    }
+  }
+
+  function fermerDetailsPhoto() {
+    if (typeof details.close === 'function') details.close();
+    else details.removeAttribute('open');
   }
 
   function rendreMorceau() {
@@ -149,6 +298,7 @@
       if (p.h) img.height = p.h;
       img.addEventListener('load', function () { this.classList.add('ok'); });
       wrap.appendChild(img);
+      ajouterActionsPhoto(wrap, img, p, ouvrirDetails);
       fig.appendChild(wrap);
       galerie.insertBefore(fig, sentinelle);
     }
@@ -174,6 +324,32 @@
       champ.type = champ.type === 'password' ? 'text' : 'password';
     });
   }
+
+  fermerDetails.addEventListener('click', fermerDetailsPhoto);
+  details.addEventListener('click', function (ev) {
+    if (ev.target === details) fermerDetailsPhoto();
+  });
+  details.addEventListener('close', function () {
+    copierChemin.textContent = 'Copier le chemin';
+  });
+  copierChemin.addEventListener('click', function () {
+    function copieDeSecours() {
+      detailsChemin.focus();
+      detailsChemin.select();
+      var copie = document.execCommand && document.execCommand('copy');
+      copierChemin.textContent = copie ? 'Copié' : 'Chemin sélectionné';
+    }
+
+    detailsChemin.focus();
+    detailsChemin.select();
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(detailsChemin.value).then(function () {
+        copierChemin.textContent = 'Copié';
+      }).catch(copieDeSecours);
+    } else {
+      copieDeSecours();
+    }
+  });
 
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -222,8 +398,9 @@
   }
 
   // Reconnexion automatique si une clé est déjà en cache (session ou appareil).
-  var cleEnCache = null;
-  try { cleEnCache = sessionStorage.getItem('mv-cle') || localStorage.getItem('mv-cle'); } catch (e) { /* ignore */ }
+  var cleSession = lireCleStockage(sessionStorage);
+  var cleLocale = lireCleStockage(localStorage);
+  var cleEnCache = cleSession || cleLocale;
   if (cleEnCache) {
     var cleBrute = b64ToBytes(cleEnCache);
     crypto.subtle.importKey('raw', cleBrute, { name: 'AES-GCM' }, false, ['decrypt'])
