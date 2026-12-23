@@ -1,0 +1,90 @@
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "site/**"
+      - "deploy/**"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - ".github/workflows/ci-cd.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests et build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+      - name: Tests
+        run: python -m pytest -q
+      - name: Lint
+        run: python -m ruff check .
+      - name: Syntaxe JavaScript
+        run: |
+          node --check site/app.js
+          node --check site/sw.js
+      - name: Build du zip Scaleway
+        run: bash deploy/build_function_zip.sh
+
+  deploy:
+    name: Déployer la fonction Scaleway
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: photos-site-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Vérifier la configuration
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+          SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+          SCW_FUNCTION_NAMESPACE_ID: ${{ vars.SCW_FUNCTION_NAMESPACE_ID }}
+        run: |
+          : "${SCW_ACCESS_KEY:?Secret GitHub manquant : SCW_ACCESS_KEY}"
+          : "${SCW_SECRET_KEY:?Secret GitHub manquant : SCW_SECRET_KEY}"
+          : "${SCW_DEFAULT_PROJECT_ID:?Secret GitHub manquant : SCW_DEFAULT_PROJECT_ID}"
+          : "${SCW_DEFAULT_ORGANIZATION_ID:?Secret GitHub manquant : SCW_DEFAULT_ORGANIZATION_ID}"
+          : "${SCW_FUNCTION_NAMESPACE_ID:?Variable GitHub manquante : SCW_FUNCTION_NAMESPACE_ID}"
+      - name: Build du zip Scaleway
+        run: bash deploy/build_function_zip.sh
+      - name: Configurer le CLI Scaleway
+        uses: scaleway/action-scw@2e34a1eb35cf3cac627f24643a101fea269cbd83
+        with:
+          version: v2.69.0
+          export-config: true
+          access-key: ${{ secrets.SCW_ACCESS_KEY }}
+          secret-key: ${{ secrets.SCW_SECRET_KEY }}
+          default-project-id: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+          default-organization-id: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+      - name: Déployer le zip
+        env:
+          SCW_FUNCTION_NAMESPACE_ID: ${{ vars.SCW_FUNCTION_NAMESPACE_ID }}
+        run: >-
+          scw function deploy
+          name=photos-site-build
+          namespace-id="$SCW_FUNCTION_NAMESPACE_ID"
+          region=fr-par
+          runtime=python312
+          zip-file=deploy/photos-site-function.zip
