@@ -316,15 +316,6 @@
     bouton.textContent = busy ? 'Déverrouillage…' : 'Déverrouiller';
   }
 
-  // Bouton « voir » : affiche le mot de passe tapé (utile contre l'autocapitalisation
-  // du clavier mobile et les espaces invisibles copiés depuis KeePass).
-  var voir = document.getElementById('voir');
-  if (voir) {
-    voir.addEventListener('click', function () {
-      champ.type = champ.type === 'password' ? 'text' : 'password';
-    });
-  }
-
   fermerDetails.addEventListener('click', fermerDetailsPhoto);
   details.addEventListener('click', function (ev) {
     if (ev.target === details) fermerDetailsPhoto();
