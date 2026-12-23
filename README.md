@@ -363,6 +363,27 @@ scw function cron list region=fr-par             # vérifier
 - Un seul run par jour est couvert par le **tier gratuit** (1 M requêtes/mois,
   400 000 Go-s/mois).
 
+#### Dépannage : « aucun log » = la fonction n'a jamais été invoquée
+
+- **Logs** : console → Functions → `photos-site-build` → onglet **Logs** (données
+  Cockpit/Grafana). L'ancienne commande `scw function logs` n'existe plus.
+  **Test manuel** : onglet **Run** de la fonction, payload `{}` → la réponse JSON
+  s'affiche dans « Output ». (Pas de `scw function function invoke` en CLI pour
+  une fonction `private` ; l'invocation API demande le permission set
+  `FunctionsPrivateAccess`.)
+- **Vérifier le cron** :
+  `scw function cron list region=fr-par -o json | jq '.crons[] | {id,name,function_id,schedule,status}'`
+  → il doit exister, `status` = `enabled`, et son `function_id` doit être la
+  colonne **`id`** de :
+  `scw function function list region=fr-par -o json | jq '.functions[] | {id,name,status,error_message,build_message}'`
+  (piège fréquent : prendre un autre UUID que le vrai `id` de la fonction).
+- Si la fonction est en statut `error` : lire `error_message`/`build_message`
+  (souvent handler introuvable ou zip mal formé), puis re-déployer le zip.
+- **Env vars présentes ?** :
+  `scw function function get <FUNCTION_ID> region=fr-par -o json | jq '{env: (.environment_variables|keys), secrets: [.secret_environment_variables[].key]}'`
+- **Après un run OK**, vérifier que le site a changé :
+  `curl -sI https://<domaine>/manifest.json | grep -i last-modified`
+
 > Le builder est un simple CLI (`photos-site-build`) : tu peux aussi le lancer
 > depuis n'importe quel cron (GitHub Actions `schedule`, cron local…), pourvu que
 > les variables d'environnement soient renseignées.
