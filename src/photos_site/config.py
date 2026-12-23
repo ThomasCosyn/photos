@@ -16,9 +16,16 @@ from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
 
+
+def _default_site_dir() -> Path:
+    module_path = Path(__file__).resolve()
+    candidates = [parent / "site" for parent in module_path.parents[1:3]]
+    return next((candidate for candidate in candidates if candidate.is_dir()), candidates[0])
+
+
 DEFAULT_ENV_FILE = Path.home() / ".config" / "photos-site.env"
 REPO_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
-DEFAULT_SITE_DIR = Path(__file__).resolve().parents[2] / "site"
+DEFAULT_SITE_DIR = _default_site_dir()
 
 
 def choisir_fichier_env(explicite: Path | None = None) -> Path:

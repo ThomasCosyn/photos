@@ -1,7 +1,7 @@
 """Tests de la configuration (variables d'environnement)."""
 
 import pytest
-from conftest import make_env
+from conftest import SITE_DIR, make_env
 
 from photos_site.config import (
     ConfigError,
@@ -88,6 +88,25 @@ def test_config_overrides():
 def test_config_site_dir_invalide(tmp_path):
     with pytest.raises(ConfigError, match="SITE_DIR"):
         load_config(make_env(SITE_DIR=str(tmp_path / "inexistant")))
+
+
+def test_config_site_dir_defaut_local():
+    env = make_env()
+    del env["SITE_DIR"]
+    assert load_config(env).site_dir == SITE_DIR
+
+
+@pytest.mark.parametrize("package_relative", ["photos_site", "src/photos_site"])
+def test_default_site_dir_dans_le_zip_de_la_fonction(tmp_path, monkeypatch, package_relative):
+    import photos_site.config as config
+
+    package_dir = tmp_path / package_relative
+    package_dir.mkdir(parents=True)
+    site_dir = package_dir.parent / "site"
+    site_dir.mkdir()
+    monkeypatch.setattr(config, "__file__", str(package_dir / "config.py"))
+
+    assert config._default_site_dir() == site_dir
 
 
 def test_parse_env_file_commentaires(tmp_path):
