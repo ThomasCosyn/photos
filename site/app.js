@@ -99,25 +99,25 @@
     var actions = document.createElement('div');
     actions.className = 'photo-actions';
 
-    var info = document.createElement('button');
-    info.type = 'button';
-    info.className = 'photo-action';
-    info.textContent = 'i';
-    info.title = 'Chemin Nextcloud (ou appui long sur la photo)';
-    info.setAttribute('aria-label', 'Voir le chemin Nextcloud de ' + (photo.name || 'la photo'));
-    info.addEventListener('click', function () { ouvrirDetails(photo); });
+    var nextcloud = document.createElement('button');
+    nextcloud.type = 'button';
+    nextcloud.className = 'photo-action photo-nextcloud';
+    nextcloud.textContent = 'Nextcloud';
+    nextcloud.title = 'Voir le chemin Nextcloud (ou appui long sur la photo)';
+    nextcloud.setAttribute('aria-label', 'Voir le chemin Nextcloud de ' + (photo.name || 'la photo'));
+    nextcloud.addEventListener('click', function () { ouvrirDetails(photo); });
 
     var telecharger = document.createElement('a');
-    telecharger.className = 'photo-action';
+    telecharger.className = 'photo-action photo-download';
     telecharger.href = photo.src;
     telecharger.download = nomFichierTelechargement(photo);
     telecharger.target = '_blank';
     telecharger.rel = 'noopener';
-    telecharger.textContent = '↓';
+    telecharger.textContent = 'Télécharger';
     telecharger.title = 'Télécharger';
     telecharger.setAttribute('aria-label', 'Télécharger ' + (photo.name || 'la photo'));
 
-    actions.appendChild(info);
+    actions.appendChild(nextcloud);
     actions.appendChild(telecharger);
     wrap.appendChild(actions);
 

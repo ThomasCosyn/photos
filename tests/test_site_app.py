@@ -99,6 +99,8 @@ const actions = wrap.children[0];
 const info = actions.children[0];
 const telecharger = actions.children[1];
 assert.equal(actions.className, 'photo-actions');
+assert.equal(info.textContent, 'Nextcloud');
+assert.equal(telecharger.textContent, 'Télécharger');
 assert.equal(telecharger.href, photo.src);
 assert.equal(telecharger.download, 'IMG_1.webp');
 assert.equal(app.nomFichierTelechargement({
