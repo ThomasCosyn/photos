@@ -202,6 +202,17 @@ Le builder ne lit que des **variables d'environnement** — Secret Manager n'est
 directement sur la fonction dans la console Scaleway :
 **Functions → ta fonction → « Variables d'environnement »**.
 
+🔐 **Mets les valeurs sensibles en variables secrètes** : dans la console, coche
+l'option **« Secret »** (section « Secret environment variables ») pour
+`SITE_PASSWORD`, `NC_TOKEN`, `SCW_SECRET_KEY` (et `SCW_ACCESS_KEY`). Une
+variable secrète est chiffrée et **jamais renvoyée par l'API** (`scw function
+function get` ne montre qu'un hash) — elle est injectée à l'exécution comme une
+variable normale, donc le code ne change pas (lecture via `os.environ`).
+En CLI ce serait `secret-environment-variables.{index}.key/.value` sur
+`function create`/`update`, mais la console évite de taper les secrets dans
+l'historique shell. Les variables non sensibles (`NC_URL`, `S3_BUCKET`,
+`MODE`, `TZ`…) peuvent rester en clair.
+
 | Variable | Rôle |
 |---|---|
 | `NC_URL` | `https://cloud.example.org/remote.php/dav/files/<user>` |
@@ -357,9 +368,11 @@ scw function cron list region=fr-par             # vérifier
   « Create trigger » → type **CRON** → schedule `0 4 * * *` (UTC) → args `{}`.
 - `args` est passé en JSON au handler : `{}` = build réel, et
   `args='{"overrides":{"dry_run":true}}'` = run de test sans rien publier.
-- Test manuel avant le cron : bouton « Test » dans la console, ou
-  `scw function function invoke <FUNCTION_ID> region=fr-par` avec le body `{}` ;
-  les logs de la fonction affichent le résumé JSON du build.
+- Test manuel avant le cron : console → la fonction → onglet **Test** → payload
+  `{}` → bouton **Run** → la réponse s'affiche dans **Output** (pas besoin de
+  Grafana) ; les logs arrivent ensuite dans l'onglet **Logs** (Cockpit).
+  (Pas de commande CLI `invoke` pour une fonction `private` : l'invocation API
+  demande le permission set `FunctionsPrivateAccess`.)
 - Un seul run par jour est couvert par le **tier gratuit** (1 M requêtes/mois,
   400 000 Go-s/mois).
 
@@ -367,14 +380,13 @@ scw function cron list region=fr-par             # vérifier
 
 - **Logs** : console → Functions → `photos-site-build` → onglet **Logs** (données
   Cockpit/Grafana). L'ancienne commande `scw function logs` n'existe plus.
-  **Test manuel** : onglet **Run** de la fonction, payload `{}` → la réponse JSON
-  s'affiche dans « Output ». (Pas de `scw function function invoke` en CLI pour
-  une fonction `private` ; l'invocation API demande le permission set
-  `FunctionsPrivateAccess`.)
+  **Test manuel** : onglet **Test** de la fonction, payload `{}` → bouton **Run**
+  → la réponse JSON s'affiche dans « Output ». (Pas de commande CLI `invoke`
+  pour une fonction `private` ; l'invocation API demande `FunctionsPrivateAccess`.)
 - **Grafana/Cockpit vide** = aucun log collecté : soit la fonction n'a jamais
   tourné, soit il n'existe **pas de Cockpit dans le projet** (console → menu
   **Cockpit** ; création gratuite — sans Cockpit, les logs des fonctions ne vont
-  nulle part). Le test via l'onglet **Run** (Output inline) ne dépend pas de
+  nulle part). Le test via l'onglet **Test** (Output inline) ne dépend pas de
   Cockpit : c'est le moyen le plus rapide de voir si la fonction répond.
 - **Vérifier le cron** :
   `scw function cron list region=fr-par -o json | jq '.crons[] | {id,name,function_id,schedule,status}'`
