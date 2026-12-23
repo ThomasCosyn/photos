@@ -73,6 +73,16 @@ sont copiées dans le bucket. Choisis selon ce que tu veux partager.
   `manifest.json` en network-first, images en clés UUID immutables). Le site est
   donc installable sur mobile (icône sur l'écran d'accueil) et fonctionne
   hors-ligne.
+- **Connexion persistante** : « Rester connecté 30 jours » est coché par défaut.
+  La clé AES (pas le mot de passe) est alors conservée dans `localStorage` avec
+  une expiration de 30 jours ; sans la case, elle reste dans `sessionStorage`
+  pour la session du navigateur. Les anciennes clés sans expiration sont
+  supprimées et demandent une dernière ressaisie.
+- **Détails et téléchargement** : le bouton **↓** sur chaque photo la télécharge
+  directement. Le bouton **i**, un appui long sur l'image ou un clic droit ouvre
+  ses détails : chemin Nextcloud copiable et second lien de téléchargement.
+  Un mouvement pendant l'appui long est interprété comme un défilement et
+  n'ouvre pas la fiche.
 
 ## Sécurité (barrière simple, adaptée à l'hébergement 100 % statique)
 
