@@ -46,3 +46,17 @@ def test_fichier_indecodable_repli_original():
     assert opt.ext == ".heic"
     assert opt.content_type == "image/heic"
     assert opt.width is None and opt.lqip is None
+
+
+def test_pillow_absent_repli_original(monkeypatch):
+    """Runtime Alpine/musl sans roue binaire : pas de 500, original copié tel quel."""
+    import photos_site.images as images
+
+    monkeypatch.setattr(images, "Image", None)
+    monkeypatch.setattr(images, "ImageOps", None)
+    brut = make_jpeg(3000, 2000, "sans-pillow")
+    opt = images.optimize(brut, "IMG_0002.JPG", max_width=1600)
+    assert opt.data == brut
+    assert opt.ext == ".jpg"
+    assert opt.content_type == "image/jpeg"
+    assert opt.width is None and opt.lqip is None

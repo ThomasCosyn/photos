@@ -1,19 +1,27 @@
 """Optimisation des images copiées dans le bucket : WebP ≤ max_width + placeholder LQIP.
 
 Une photo de 12 Mo devient ~150-300 ko : la page charge vite, même en mobile.
-Si Pillow ne sait pas décoder le fichier (ex. HEIC sans pillow-heif), on copie
-l'original tel quel (Safari le lira ; sinon installer l'extra pillow-heif).
+Repli sur l'original tel quel si Pillow est absent (ex. roue binaire manylinux
+incompatible avec le runtime Alpine/musl des fonctions Scaleway) ou si Pillow
+ne sait pas décoder le fichier (ex. HEIC sans pillow-heif).
 """
 
 from __future__ import annotations
 
 import base64
+import logging
 import mimetypes
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageOps
+try:
+    from PIL import Image, ImageOps
+except ImportError:  # runtime sans roue binaire compatible (musl vs glibc)
+    Image = None  # type: ignore[assignment]
+    ImageOps = None  # type: ignore[assignment]
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -26,8 +34,19 @@ class Optimized:
     content_type: str
 
 
+def _repli_original(data: bytes, name: str) -> Optimized:
+    content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    ext = Path(name).suffix.lower() or ".jpg"
+    return Optimized(
+        data=data, ext=ext, width=None, height=None, lqip=None, content_type=content_type
+    )
+
+
 def optimize(data: bytes, name: str, max_width: int = 1600, quality: int = 82) -> Optimized:
     """Convertit en WebP redimensionné ; en repli, retourne les octets d'origine."""
+    if Image is None or ImageOps is None:
+        logger.warning("Pillow indisponible : original copié sans conversion (%s)", name)
+        return _repli_original(data, name)
     try:
         with Image.open(BytesIO(data)) as im:
             im.load()
@@ -53,8 +72,4 @@ def optimize(data: bytes, name: str, max_width: int = 1600, quality: int = 82) -
                 content_type="image/webp",
             )
     except Exception:
-        content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
-        ext = Path(name).suffix.lower() or ".jpg"
-        return Optimized(
-            data=data, ext=ext, width=None, height=None, lqip=None, content_type=content_type
-        )
+        return _repli_original(data, name)

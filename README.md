@@ -303,7 +303,12 @@ policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
 
 ```bash
 # 1. Le zip déployable (package + dépendances + site/)
-./deploy/build_function_zip.sh          # produit deploy/photos-site-function.zip
+# ⚠️ le runtime Functions est Alpine (musl) : le script build les dépendances DANS
+#    l'image Docker officielle du runtime quand Docker est installé
+#    (rg.fr-par.scw.cloud/scwfunctionsruntimes-public/python-dep:3.12), sinon
+#    il refuse (build local glibc → roues Pillow/cryptography cassées → 500 ;
+#    on peut forcer avec --local mais c'est déconseillé)
+bash deploy/build_function_zip.sh      # produit deploy/photos-site-function.zip
 
 # 2. Namespace, puis FONCTION (c'est là que va le handler), puis upload du zip
 scw function namespace create name=photos region=fr-par
@@ -400,6 +405,11 @@ scw function cron list region=fr-par             # vérifier
   `scw function function get <FUNCTION_ID> region=fr-par -o json | jq '{env: (.environment_variables|keys), secrets: [.secret_environment_variables[].key]}'`
 - **Après un run OK**, vérifier que le site a changé :
   `curl -sI https://<domaine>/manifest.json | grep -i last-modified`
+- **HTTP 500 + « cannot import name '_imaging' from 'PIL' » (ou erreur musl)** :
+  roues binaires manylinux (glibc) sur runtime Alpine (musl). Corrigé côté build
+  (`build_function_zip.sh` compile les deps dans l'image Docker du runtime) et
+  côté code (`images.py` retombe sur l'original si Pillow manque). Si tu vois ça :
+  re-builder le zip **avec Docker présent**, puis re-déployer.
 - **HTTP 500 + « attempted relative import with no known parent package »** :
   le runtime Scaleway charge `handler.py` par son chemin, hors du package — les
   imports relatifs (`from .build import ...`) y plantent. Corrigé : `handler.py`
