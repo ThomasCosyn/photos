@@ -304,10 +304,11 @@ policy avec **FunctionsFullAccess** sur le projet. Vérifie aussi que
 ```bash
 # 1. Le zip déployable (package + dépendances + site/)
 # ⚠️ le runtime Functions est Alpine (musl) : le script build les dépendances DANS
-#    l'image Docker officielle du runtime quand Docker est installé
-#    (rg.fr-par.scw.cloud/scwfunctionsruntimes-public/python-dep:3.12), sinon
-#    il refuse (build local glibc → roues Pillow/cryptography cassées → 500 ;
-#    on peut forcer avec --local mais c'est déconseillé)
+#    une image Alpine via Docker (python:3.12-alpine par défaut, surchargeable
+#    avec RUNTIME_IMAGE=..., ex. l'image publique Scaleway
+#    rg.fr-par.scw.cloud/scwfunctionsruntimes-public/python-dep:<version>)
+#    → roues musllinux de Pillow/cryptography. Sans Docker il refuse (build
+#    local glibc → 500 à l'exécution ; on peut forcer avec --local)
 bash deploy/build_function_zip.sh      # produit deploy/photos-site-function.zip
 
 # 2. Namespace, puis FONCTION (c'est là que va le handler), puis upload du zip
