@@ -77,9 +77,10 @@ sont copiées dans le bucket. Choisis selon ce que tu veux partager.
   une expiration de 30 jours ; sans la case, elle reste dans `sessionStorage`
   pour la session du navigateur. Les anciennes clés sans expiration sont
   supprimées et demandent une dernière ressaisie.
-- **Détails et téléchargement** : le bouton **↓** sur chaque photo la télécharge
-  directement. Le bouton **i**, un appui long sur l'image ou un clic droit ouvre
-  ses détails : chemin Nextcloud copiable et second lien de téléchargement.
+- **Détails et téléchargement** : le bouton **Télécharger**, visible sur chaque
+  photo, la télécharge directement. Le bouton **Nextcloud**, un appui long sur
+  l'image ou un clic droit ouvre ses détails : chemin Nextcloud copiable et
+  second lien de téléchargement.
   Un mouvement pendant l'appui long est interprété comme un défilement et
   n'ouvre pas la fiche.
 
