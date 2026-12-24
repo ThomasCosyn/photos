@@ -49,11 +49,12 @@ def optimize(data: bytes, name: str, max_width: int = 1600, quality: int = 82) -
         return _repli_original(data, name)
     try:
         with Image.open(BytesIO(data)) as im:
+            im.draft("L" if im.mode == "L" else "RGB", (max_width, max_width))
             im.load()
+            im.thumbnail((max_width, max_width), Image.Resampling.LANCZOS)
             im = ImageOps.exif_transpose(im)
             if im.mode not in ("RGB", "L"):
                 im = im.convert("RGB")
-            im.thumbnail((max_width, max_width), Image.Resampling.LANCZOS)
             width, height = im.size
             tampon = BytesIO()
             im.save(tampon, format="WEBP", quality=quality, method=6)
