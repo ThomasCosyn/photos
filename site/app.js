@@ -102,7 +102,7 @@
     var nextcloud = document.createElement('button');
     nextcloud.type = 'button';
     nextcloud.className = 'photo-action photo-nextcloud';
-    nextcloud.textContent = 'Nextcloud';
+    nextcloud.textContent = 'N';
     nextcloud.title = 'Voir le chemin Nextcloud (ou appui long sur la photo)';
     nextcloud.setAttribute('aria-label', 'Voir le chemin Nextcloud de ' + (photo.name || 'la photo'));
     nextcloud.addEventListener('click', function () { ouvrirDetails(photo); });
@@ -113,7 +113,7 @@
     telecharger.download = nomFichierTelechargement(photo);
     telecharger.target = '_blank';
     telecharger.rel = 'noopener';
-    telecharger.textContent = 'Télécharger';
+    telecharger.textContent = '↓';
     telecharger.title = 'Télécharger';
     telecharger.setAttribute('aria-label', 'Télécharger ' + (photo.name || 'la photo'));
 
