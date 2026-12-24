@@ -77,12 +77,14 @@ sont copiées dans le bucket. Choisis selon ce que tu veux partager.
   une expiration de 30 jours ; sans la case, elle reste dans `sessionStorage`
   pour la session du navigateur. Les anciennes clés sans expiration sont
   supprimées et demandent une dernière ressaisie.
-- **Détails et téléchargement** : la pastille **↓** en haut à droite télécharge
-  la photo. La pastille **N** en bas à droite, un appui long sur l'image ou un
-  clic droit ouvre ses détails : chemin Nextcloud copiable et second lien de
-  téléchargement.
-  Un mouvement pendant l'appui long est interprété comme un défilement et
-  n'ouvre pas la fiche.
+- **Détails, téléchargement et partage** : la pastille **↓** en haut à droite
+  télécharge la photo. La pastille **N** en bas à droite ouvre ses détails :
+  chemin Nextcloud copiable, téléchargement et bouton **Partager**. L'appui long
+  ou le clic droit sur l'image utilise le menu natif du navigateur, qui peut
+  proposer « Partager » selon l'appareil. Dans la fiche, **Partager** utilise
+  l'API Web Share pour envoyer le fichier vers WhatsApp ou une autre application ;
+  si le fichier ne peut pas être partagé, le lien de la photo est partagé à la
+  place. Le bouton est masqué si le navigateur ne supporte pas cette API.
 
 ## Sécurité (barrière simple, adaptée à l'hébergement 100 % statique)
 

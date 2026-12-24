@@ -16,7 +16,6 @@
   var PBKDF2_ITER = 210000;
   var MORCEAU = 24; // photos ajoutées à chaque passage du scroll infini
   var DUREE_CONNEXION_MS = 30 * 24 * 60 * 60 * 1000;
-  var APPUI_LONG_MS = 550;
   var CLE_STOCKAGE = 'mv-cle';
 
   function encoderCleStockage(cle, persistant, maintenant) {
@@ -95,7 +94,7 @@
     return nom;
   }
 
-  function ajouterActionsPhoto(wrap, img, photo, ouvrirDetails) {
+  function ajouterActionsPhoto(wrap, photo, ouvrirDetails) {
     var actions = document.createElement('div');
     actions.className = 'photo-actions';
 
@@ -103,7 +102,7 @@
     nextcloud.type = 'button';
     nextcloud.className = 'photo-action photo-nextcloud';
     nextcloud.textContent = 'N';
-    nextcloud.title = 'Voir le chemin Nextcloud (ou appui long sur la photo)';
+    nextcloud.title = 'Voir le chemin Nextcloud';
     nextcloud.setAttribute('aria-label', 'Voir le chemin Nextcloud de ' + (photo.name || 'la photo'));
     nextcloud.addEventListener('click', function () { ouvrirDetails(photo); });
 
@@ -120,40 +119,29 @@
     actions.appendChild(nextcloud);
     actions.appendChild(telecharger);
     wrap.appendChild(actions);
+  }
 
-    var minuteur = null;
-    var debutX = 0;
-    var debutY = 0;
-
-    function annulerAppui() {
-      if (minuteur !== null) {
-        clearTimeout(minuteur);
-        minuteur = null;
-      }
+  function donneesPartage(photo) {
+    var nom = photo.name || 'Photo';
+    var nav = global.navigator || {};
+    var lien = { title: nom, url: photo.src };
+    if (typeof global.File !== 'function' || typeof global.fetch !== 'function' ||
+        typeof nav.canShare !== 'function') {
+      return Promise.resolve(lien);
     }
-
-    img.addEventListener('pointerdown', function (ev) {
-      if (ev.button !== 0) return;
-      annulerAppui();
-      debutX = ev.clientX;
-      debutY = ev.clientY;
-      minuteur = setTimeout(function () {
-        minuteur = null;
-        ouvrirDetails(photo);
-      }, APPUI_LONG_MS);
-    });
-    img.addEventListener('pointermove', function (ev) {
-      if (Math.abs(ev.clientX - debutX) > 10 || Math.abs(ev.clientY - debutY) > 10) {
-        annulerAppui();
-      }
-    });
-    img.addEventListener('pointerup', annulerAppui);
-    img.addEventListener('pointercancel', annulerAppui);
-    img.addEventListener('pointerleave', annulerAppui);
-    img.addEventListener('contextmenu', function (ev) {
-      ev.preventDefault();
-      annulerAppui();
-      ouvrirDetails(photo);
+    return global.fetch(photo.src).then(function (reponse) {
+      if (!reponse.ok) throw new Error('HTTP ' + reponse.status);
+      return reponse.blob();
+    }).then(function (blob) {
+      var fichier = new global.File([blob], nomFichierTelechargement(photo), {
+        type: blob.type || 'image/webp'
+      });
+      return nav.canShare({ files: [fichier] }) ? {
+        title: nom,
+        files: [fichier]
+      } : lien;
+    }).catch(function () {
+      return lien;
     });
   }
 
@@ -161,11 +149,11 @@
     module.exports = {
       PBKDF2_ITER: PBKDF2_ITER,
       DUREE_CONNEXION_MS: DUREE_CONNEXION_MS,
-      APPUI_LONG_MS: APPUI_LONG_MS,
       encoderCleStockage: encoderCleStockage,
       decoderCleStockage: decoderCleStockage,
       nomFichierTelechargement: nomFichierTelechargement,
       ajouterActionsPhoto: ajouterActionsPhoto,
+      donneesPartage: donneesPartage,
       b64ToBytes: b64ToBytes,
       bytesToB64: bytesToB64,
       deriveKey: deriveKey,
@@ -192,10 +180,18 @@
   var detailsChemin = document.getElementById('details-chemin');
   var copierChemin = document.getElementById('copier-chemin');
   var telechargerDetails = document.getElementById('telecharger-details');
+  var partagerDetails = document.getElementById('partager-details');
   var fermerDetails = document.getElementById('fermer-details');
 
-  var etat = { manifest: null, index: 0, dernierLabel: null, observateur: null };
+  var etat = {
+    manifest: null, index: 0, dernierLabel: null, observateur: null,
+    photoDetails: null, partage: null
+  };
   var tentatives = 0;
+
+  if (partagerDetails && typeof navigator.share === 'function' && window.isSecureContext) {
+    partagerDetails.hidden = false;
+  }
 
   function fetchManifest() {
     return fetch('manifest.json', { cache: 'no-store' }).then(function (r) {
@@ -252,6 +248,8 @@
   }
 
   function ouvrirDetails(photo) {
+    etat.photoDetails = photo;
+    etat.partage = partagerDetails && !partagerDetails.hidden ? donneesPartage(photo) : null;
     detailsNom.textContent = photo.name || 'Photo';
     detailsChemin.value = photo.path || '';
     detailsChemin.placeholder = 'Chemin Nextcloud indisponible';
@@ -259,6 +257,10 @@
     copierChemin.textContent = 'Copier le chemin';
     telechargerDetails.href = photo.src;
     telechargerDetails.download = nomFichierTelechargement(photo);
+    if (partagerDetails) {
+      partagerDetails.disabled = false;
+      partagerDetails.textContent = 'Partager';
+    }
     if (!details.open) {
       if (typeof details.showModal === 'function') details.showModal();
       else details.setAttribute('open', '');
@@ -298,7 +300,7 @@
       if (p.h) img.height = p.h;
       img.addEventListener('load', function () { this.classList.add('ok'); });
       wrap.appendChild(img);
-      ajouterActionsPhoto(wrap, img, p, ouvrirDetails);
+      ajouterActionsPhoto(wrap, p, ouvrirDetails);
       fig.appendChild(wrap);
       galerie.insertBefore(fig, sentinelle);
     }
@@ -322,7 +324,33 @@
   });
   details.addEventListener('close', function () {
     copierChemin.textContent = 'Copier le chemin';
+    etat.photoDetails = null;
+    etat.partage = null;
+    if (partagerDetails) {
+      partagerDetails.disabled = false;
+      partagerDetails.textContent = 'Partager';
+    }
   });
+  if (partagerDetails) {
+    partagerDetails.addEventListener('click', function () {
+      if (!etat.photoDetails) return;
+      var preparation = etat.partage || donneesPartage(etat.photoDetails);
+      partagerDetails.disabled = true;
+      partagerDetails.textContent = 'Partage…';
+      preparation.then(function (donnees) {
+        return navigator.share(donnees);
+      }).catch(function (erreur) {
+        if (erreur.name !== 'AbortError') {
+          partagerDetails.textContent = 'Partage impossible';
+        }
+      }).then(function () {
+        partagerDetails.disabled = false;
+        if (partagerDetails.textContent === 'Partage…') {
+          partagerDetails.textContent = 'Partager';
+        }
+      });
+    });
+  }
   copierChemin.addEventListener('click', function () {
     function copieDeSecours() {
       detailsChemin.focus();

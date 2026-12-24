@@ -45,7 +45,7 @@ assert.equal(app.decoderCleStockage('{json-invalide', maintenant), null);
     assert proc.returncode == 0, proc.stderr
 
 
-def test_actions_photo_telechargement_et_appui_long():
+def test_actions_photo_et_menu_natif():
     proc = _run_node(
         r"""
 const assert = require('node:assert/strict');
@@ -69,22 +69,12 @@ class FakeElement {
     this.attributes[nom] = valeur;
   }
   dispatch(type, props = {}) {
-    const ev = Object.assign(
-      {button: 0, clientX: 0, clientY: 0, preventDefault() {}},
-      props
-    );
+    const ev = Object.assign({button: 0, preventDefault() {}}, props);
     for (const fn of this.listeners[type] || []) fn.call(this, ev);
   }
 }
 
 global.document = {createElement: (tag) => new FakeElement(tag)};
-let minuteur = null;
-global.setTimeout = (fn, ms) => {
-  minuteur = {fn, ms};
-  return 1;
-};
-global.clearTimeout = () => { minuteur = null; };
-
 const wrap = new FakeElement('div');
 const img = new FakeElement('img');
 const photo = {
@@ -93,7 +83,7 @@ const photo = {
   path: 'Photos/2024/07/IMG_1.jpg'
 };
 let ouverte = null;
-app.ajouterActionsPhoto(wrap, img, photo, (p) => { ouverte = p; });
+app.ajouterActionsPhoto(wrap, photo, (p) => { ouverte = p; });
 
 const actions = wrap.children[0];
 const info = actions.children[0];
@@ -111,33 +101,68 @@ assert.equal(app.nomFichierTelechargement({
 }), 'IMG_2.JPG');
 assert.equal(telecharger.target, '_blank');
 assert.equal(telecharger.rel, 'noopener');
+assert.equal(Object.keys(img.listeners).length, 0);
 
 info.dispatch('click');
 assert.equal(ouverte, photo);
 
 ouverte = null;
-img.dispatch('pointerdown', {clientX: 10, clientY: 10});
-assert.equal(minuteur.ms, app.APPUI_LONG_MS);
-const declencherAppui = minuteur.fn;
-minuteur = null;
-declencherAppui();
-assert.equal(ouverte, photo);
-
-ouverte = null;
-img.dispatch('pointerdown', {clientX: 10, clientY: 10});
-img.dispatch('pointermove', {clientX: 31, clientY: 10});
-assert.equal(minuteur, null);
-assert.equal(ouverte, null);
-
-img.dispatch('pointerdown', {clientX: 10, clientY: 10});
-img.dispatch('pointerup');
-assert.equal(minuteur, null);
-
-ouverte = null;
 let menuIntercept = false;
 img.dispatch('contextmenu', {button: 2, preventDefault() { menuIntercept = true; }});
-assert.equal(menuIntercept, true);
-assert.equal(ouverte, photo);
+assert.equal(menuIntercept, false);
+assert.equal(ouverte, null);
+"""
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_partage_photo_fichier_ou_lien():
+    proc = _run_node(
+        r"""
+const assert = require('node:assert/strict');
+const app = require(process.argv[1]);
+
+class FakeFile {
+  constructor(parts, nom, options) {
+    this.parts = parts;
+    this.name = nom;
+    this.type = options.type;
+  }
+}
+Object.defineProperty(global, 'File', {value: FakeFile, configurable: true});
+Object.defineProperty(global, 'navigator', {
+  value: {canShare: ({files}) => files[0].type === 'image/webp'},
+  configurable: true
+});
+global.fetch = async () => ({ok: true, blob: async () => ({type: 'image/webp'})});
+
+const photo = {
+  src: 'https://photos.example/p/1.webp',
+  name: 'IMG_1.jpg',
+  path: 'Photos/2024/07/IMG_1.jpg'
+};
+
+(async () => {
+  let data = await app.donneesPartage(photo);
+  assert.equal(data.title, 'IMG_1.jpg');
+  assert.equal(data.files.length, 1);
+  assert.equal(data.files[0].name, 'IMG_1.webp');
+  assert.equal(data.files[0].type, 'image/webp');
+
+  global.fetch = async () => ({ok: false, status: 404});
+  data = await app.donneesPartage(photo);
+  assert.equal(data.url, photo.src);
+  assert.equal(data.files, undefined);
+
+  global.fetch = async () => ({ok: true, blob: async () => ({type: 'image/webp'})});
+  global.navigator.canShare = () => false;
+  data = await app.donneesPartage(photo);
+  assert.equal(data.url, photo.src);
+  assert.equal(data.files, undefined);
+})().catch((erreur) => {
+  console.error(erreur);
+  process.exitCode = 1;
+});
 """
     )
     assert proc.returncode == 0, proc.stderr
@@ -153,6 +178,8 @@ def test_html_contient_session_et_details_photo():
         "details-chemin",
         "copier-chemin",
         "telecharger-details",
+        "partager-details",
         "fermer-details",
     ):
         assert f'id="{element_id}"' in html
+    assert 'id="partager-details" hidden' in html
