@@ -26,6 +26,36 @@ def test_portrait():
     assert 1000 <= opt.width <= 1100
 
 
+def test_orientation_exif_conservee_apres_redimensionnement():
+    im = Image.new("RGB", (2400, 1800), (20, 40, 60))
+    exif = Image.Exif()
+    exif[274] = 6
+    tampon = io.BytesIO()
+    im.save(tampon, format="JPEG", exif=exif)
+
+    opt = optimize(tampon.getvalue(), "orientation.jpg", max_width=1600)
+
+    assert opt.ext == ".webp"
+    assert (opt.width, opt.height) == (1200, 1600)
+
+
+def test_jpeg_utilise_le_decodage_reduit(monkeypatch):
+    from PIL import JpegImagePlugin
+
+    draft_original = JpegImagePlugin.JpegImageFile.draft
+    appels = []
+
+    def draft_espion(self, mode, size):
+        appels.append((mode, size))
+        return draft_original(self, mode, size)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", draft_espion)
+    opt = optimize(make_jpeg(3200, 3200, "draft"), "draft.jpg", max_width=1600)
+
+    assert appels == [("RGB", (1600, 1600))]
+    assert (opt.width, opt.height) == (1600, 1600)
+
+
 def test_petite_image_non_upscalée():
     opt = optimize(make_jpeg(800, 600, "petite"), "p.jpg", max_width=1600)
     assert (opt.width, opt.height) == (800, 600)
