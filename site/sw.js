@@ -1,7 +1,7 @@
 /* Service worker minimal : rend la page installable (PWA) et la rend utilisable
  * hors-ligne. Les images (clés UUID immutables) et les assets statiques sont
  * servis cache-first ; manifest.json reste network-first (no-cache). */
-const CACHE = 'photos-v6';
+const CACHE = 'photos-v7';
 const ASSETS = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png'];
 

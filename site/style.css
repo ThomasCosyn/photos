@@ -73,7 +73,7 @@ body {
   height: auto;
   opacity: 0;
   transition: opacity 0.45s ease;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
 .imgwrap img.ok { opacity: 1; }
